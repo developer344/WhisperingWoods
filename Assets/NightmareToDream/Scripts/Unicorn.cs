@@ -103,7 +103,9 @@ namespace NightmareToDream
                 Mat.Tint(mane[i], c, c * 0.35f);
             }
             foreach (var r in eyes) Mat.Tint(r, new Color(0.08f, 0.1f, 0.25f), new Color(0.2f, 0.3f, 0.8f) * 0.3f);
-            if (horn != null) Mat.Tint(horn, new Color(1f, 0.9f, 0.6f), new Color(1f, 0.85f, 0.5f) * 1.6f);
+            // The rainbow horn colours itself (NTD/Rainbow); without that shader, a golden glow.
+            bool rainbowHorn = horn != null && horn.sharedMaterial != null && horn.sharedMaterial.shader != null && horn.sharedMaterial.shader.name == "NTD/Rainbow";
+            if (horn != null) Mat.Tint(horn, rainbowHorn ? Color.white : new Color(1f, 0.9f, 0.6f), rainbowHorn ? Color.black : new Color(1f, 0.85f, 0.5f) * 1.6f);
         }
 
         // ------------------------------------------------------------------ VS1: the shadow
@@ -208,7 +210,11 @@ namespace NightmareToDream
                 if (look.sqrMagnitude > 0.01f) transform.rotation = Quaternion.Slerp(transform.rotation, Quaternion.LookRotation(look), Time.deltaTime * 2f);
                 AnimateLegs(0f);
             }
-            if (hornLight != null) hornLight.intensity = 1.2f + 0.4f * Mathf.Sin(Time.time * 2f);
+            if (hornLight != null)
+            {
+                hornLight.intensity = 1.2f + 0.4f * Mathf.Sin(Time.time * 2f);
+                hornLight.color = Color.HSVToRGB(Time.time * 0.08f % 1f, 0.35f, 1f);   // the horn's light cycles through its rainbow
+            }
         }
 
         /// <summary>Scene 12: walk to the player and touch the wand with the horn.</summary>

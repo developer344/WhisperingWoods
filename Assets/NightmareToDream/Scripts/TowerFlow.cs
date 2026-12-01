@@ -54,6 +54,10 @@ namespace NightmareToDream
         const float SkipHoldSeconds = 1.2f;
         const string SkipHintText = "hold <b>Menu</b> (left) to skip the tutorial";
         float skipHeld;
+        // The skippable part: only the controls and the spell practice. The story, the bed and falling
+        // asleep are never skipped.
+        bool tutorialRunning;
+        Coroutine tutorial, hushRoutine, pipComesRoutine;
         // Things the practice made (a glowfly, a light, music...), cleared up when the tutorial is skipped.
         readonly System.Collections.Generic.List<Object> practiceTemp = new System.Collections.Generic.List<Object>();
 
@@ -66,7 +70,7 @@ namespace NightmareToDream
             if (wand != null) wand.selectEntered.AddListener(OnWandTaken);
             RenderSettings.fog = false;
             if (Morning) SetupMorning(); else SetupNight();
-            PromptUI.SkipHint = Morning ? null : SkipHintText;
+            PromptUI.SkipHint = null;   // shown only while the controls tutorial runs
             PromptUI.ShowControls = !Morning;
             if (ScreenFader.Instance != null) ScreenFader.Instance.FadeTo(0f, 2.5f, Morning ? Color.white : Color.black);
             StartCoroutine(Morning ? MorningScene() : NightScene());
@@ -133,14 +137,26 @@ namespace NightmareToDream
             yield return Pacing.Quiet(0.8f);
             if (controllerTutorial)
             {
-                yield return ControllerTutorial();
-                yield return SpellPractice();
+                // Run as its own coroutine, so skipping stops just this part and the story carries on here.
+                tutorialRunning = true;
+                PromptUI.SkipHint = SkipHintText;
+                tutorial = StartCoroutine(Tutorial());
+                while (tutorialRunning) yield return null;
+                PromptUI.SkipHint = null;
+                yield return Pacing.Quiet(0.5f);
             }
             yield return HowDreamsWork();
             PromptUI.SkipHint = null;
             Pip.Say("Now, off to bed. Sweet dreams!", 4f);   // the glowing Zzz says where and how
             readyForBed = true;
             ShowBedMarker();
+        }
+
+        IEnumerator Tutorial()
+        {
+            yield return ControllerTutorial();
+            yield return SpellPractice();
+            tutorialRunning = false;
         }
 
         /// <summary>
@@ -268,7 +284,7 @@ namespace NightmareToDream
                     if (rig != null && rig.IsCrouching && rig.HeadSpeed < 0.3f) still += Time.deltaTime; else still = 0f;
                     return still > 2.5f;
                 },
-                () => StartCoroutine(Hush()));
+                () => hushRoutine = StartCoroutine(Hush()));
 
             // 6. Whistle: calling brings Pip to you. The pose is checked first, then the sound, and the
             // player is told when the pose is right, so it's clear what is still missing.
@@ -289,7 +305,7 @@ namespace NightmareToDream
                     }
                     return rig.IsCalling;
                 },
-                () => StartCoroutine(PipComes(rig)));
+                () => pipComesRoutine = StartCoroutine(PipComes(rig)));
         }
 
         /// <summary>How to find your way, without telling the story.</summary>
@@ -459,7 +475,7 @@ namespace NightmareToDream
             if (rig == null || Morning || sleeping || bed == null) return;
 
             // Hold the left Menu button to skip the tutorial: a bar fills while it's held.
-            skipHeld = rig.MenuHeld ? skipHeld + Time.deltaTime : 0f;
+            skipHeld = tutorialRunning && rig.MenuHeld ? skipHeld + Time.deltaTime : 0f;
             if (skipHeld > 0f) ProgressBar.Set("Skipping the tutorial", skipHeld / SkipHoldSeconds, true);
             if (skipHeld >= SkipHoldSeconds) { SkipTutorial(); return; }
 
@@ -483,10 +499,17 @@ namespace NightmareToDream
             if (w != null) w.AttachToRightHand(true);
         }
 
-        /// <summary>Ends the tutorial wherever it is, tidies up after it, and goes straight to sleep (wand in hand).</summary>
+        /// <summary>
+        /// Ends the controls tutorial wherever it is and tidies up after it (wand in hand). The story goes on
+        /// from there: how to find your way, then off to bed, where you still press the trigger to sleep.
+        /// </summary>
         void SkipTutorial()
         {
-            StopAllCoroutines();
+            if (!tutorialRunning) return;
+            if (tutorial != null) StopCoroutine(tutorial);
+            if (hushRoutine != null) StopCoroutine(hushRoutine);
+            if (pipComesRoutine != null) StopCoroutine(pipComesRoutine);
+            tutorial = hushRoutine = pipComesRoutine = null;
             SpiritGuide.Hide();
             ButtonCue.Hide();
             ProgressBar.Hide();
@@ -501,8 +524,8 @@ namespace NightmareToDream
             var sw = wand != null ? wand.GetComponent<Wand>() : null;
             if (sw != null) sw.AttachToRightHand(true);
             wandTaken = true;
-            Pip.Say("Straight to sleep? Sweet dreams!", 3f, true);
-            StartCoroutine(Sleep());
+            PromptUI.SkipHint = null;
+            tutorialRunning = false;   // the story (NightScene) carries on: finding your way, then bed
         }
 
         IEnumerator Sleep()

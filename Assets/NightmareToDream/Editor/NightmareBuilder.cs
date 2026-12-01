@@ -30,7 +30,7 @@ namespace NightmareToDream.EditorTools
         public const string TowerPath = ScenesDir + "/TowerRoom.unity";
         public const string WoodsPath = ScenesDir + "/WhisperingWoods.unity";
 
-        static Material lit, glow, transparent, glass;
+        static Material lit, glow, transparent, glass, rainbow;
         static readonly Dictionary<string, Material> surfaces = new Dictionary<string, Material>();
         static Font font;
         static System.Random rng;
@@ -231,7 +231,10 @@ namespace NightmareToDream.EditorTools
             EnsureMaterial(Mat.GlowOnTop, "NTD/GlowOnTop", m => m.enableInstancing = true);
             // Clear glass: the jar and the hourglass (the plain sprite material drew them solid white).
             glass = EnsureMaterial(Mat.Glass, "NTD/Glass", m => m.enableInstancing = true);
-            if (glass == null || glass.shader == null || glass.shader.name != "NTD/Glass") glass = transparent;   // the spirit guide, never inside walls
+            if (glass == null || glass.shader == null || glass.shader.name != "NTD/Glass") glass = transparent;
+            // The unicorn's rainbow horn.
+            rainbow = EnsureMaterial(Mat.Rainbow, "NTD/Rainbow", m => m.enableInstancing = true);
+            if (rainbow == null || rainbow.shader == null || rainbow.shader.name != "NTD/Rainbow") rainbow = glow;   // the spirit guide, never inside walls
 
             Surface(Mat.Bark, "Bark", 1.4f, 0.35f, 0f, 1.1f);
             Surface(Mat.Wood, "Wood", 0.9f, 0.45f, 0f, 0.8f);

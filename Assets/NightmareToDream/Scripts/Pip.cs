@@ -178,9 +178,11 @@ namespace NightmareToDream
             }
             else flicker = Mathf.MoveTowards(flicker, 1f, Time.deltaTime * 3f);
             float bright = mode == Mode.Far ? 0.35f * flicker : 1f;
-            if (glow != null) glow.intensity = (mode == Mode.Close ? 0.9f : 0.6f) * bright * (1f + 0.8f * talk);
+            // In the sunny dream Pip's own light is dimmed (it washed Pip out to white).
+            float worldGlow = WorldState.Current == World.Dream ? 0.3f : 1f;
+            if (glow != null) glow.intensity = (mode == Mode.Close ? 0.9f : 0.6f) * bright * (1f + 0.8f * talk) * worldGlow;
             // The eyes always stay visible, even while far-away Pip flickers.
-            foreach (var e in eyes) if (e != null) Mat.Tint(e, new Color(1f, 0.85f, 0.4f), new Color(1f, 0.8f, 0.35f) * (1.2f + 1.6f * bright));
+            foreach (var e in eyes) if (e != null) Mat.Tint(e, new Color(1f, 0.85f, 0.4f), new Color(1f, 0.8f, 0.35f) * (1.2f + 1.6f * bright) * Mathf.Lerp(1f, 0.5f, 1f - worldGlow));
 
             // VS2 only: point the wand at Pip and press the trigger to ask for your spells.
             if (rig != null && rig.TriggerPressedThisFrame && askCooldown <= 0f && IsPointedAt(rig))

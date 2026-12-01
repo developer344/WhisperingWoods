@@ -42,7 +42,12 @@ namespace NightmareToDream
 
         void Awake()
         {
+            // Scenes built before FlowerPicker gave flowers an XR grab, which would let any hand take them in
+            // any world. Picking is FlowerPicker's job now (dream only), so a leftover grab is removed.
+            var oldGrab = GetComponent<UnityEngine.XR.Interaction.Toolkit.Interactables.XRGrabInteractable>();
+            if (oldGrab != null) { oldGrab.enabled = false; Destroy(oldGrab); }
             rb = GetComponent<Rigidbody>();
+            if (rb != null) { rb.isKinematic = true; rb.useGravity = true; }
             home = transform.parent;
             if (blossom != null) openScale = blossom.localScale;
         }
@@ -79,6 +84,32 @@ namespace NightmareToDream
                 float e = Mathf.SmoothStep(0f, 1f, open);
                 blossom.localScale = openScale * Mathf.Lerp(budScale, 1f, e);
             }
+        }
+
+        /// <summary>
+        /// The nightmare self reached for it, but can't take it: the bud shivers and pulls in, a dull buzz
+        /// in that hand. No words: like the tree that won't lift, it is felt.
+        /// </summary>
+        public void Refuse(int hand)
+        {
+            if (refusing) return;
+            PlayerRig.Haptic(hand, 0.15f, 0.12f);
+            StartCoroutine(Shiver());
+        }
+
+        bool refusing;
+        System.Collections.IEnumerator Shiver()
+        {
+            refusing = true;
+            Quaternion rest = transform.localRotation;
+            for (float t = 0; t < 0.5f; t += Time.deltaTime)
+            {
+                float a = Mathf.Sin(t * 60f) * 6f * (1f - t / 0.5f);
+                transform.localRotation = rest * Quaternion.Euler(a, 0f, a * 0.5f);
+                yield return null;
+            }
+            transform.localRotation = rest;
+            refusing = false;
         }
 
         /// <summary>A hand takes it, holding it just where it was grabbed.</summary>

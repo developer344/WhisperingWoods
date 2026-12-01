@@ -91,13 +91,16 @@ namespace NightmareToDream.EditorTools
         {
             var root = Node("Pip", parent, pos);
             var pip = root.AddComponent<Pip>();
+            // Pip glows softly in the dark (nightmare, tower at night); in the sunny dream that glow made it
+            // look white and washed out, so there it is a warm tan owl with hardly any glow of its own.
             var cream = new Color(0.95f, 0.85f, 0.65f);
-            Theme(Shape("Body", root.transform, Vector3.zero, M("Pip Body", () => AnimalMeshes.OwlBody(5)), glow, null, Vector3.one * 0.8f), cream, cream, Themeable.Role.Static, 0.35f, 0.35f);
+            var tan = new Color(0.6f, 0.47f, 0.33f);
+            Theme(Shape("Body", root.transform, Vector3.zero, M("Pip Body", () => AnimalMeshes.OwlBody(5)), glow, null, Vector3.one * 0.8f), cream, tan, Themeable.Role.Static, 0.35f, 0.04f);
             var wing = M("Owl Wing", AnimalMeshes.OwlWing);
             var lw = Node("Left Wing", root.transform, new Vector3(-0.07f, 0.17f, -0.01f) * 0.8f);
-            Theme(Shape("Wing", lw.transform, Vector3.zero, wing, glow, new Vector3(0, 0, 0), new Vector3(-0.8f, 0.8f, 0.8f)), cream * 0.9f, cream, Themeable.Role.Static, 0.3f, 0.3f);
+            Theme(Shape("Wing", lw.transform, Vector3.zero, wing, glow, new Vector3(0, 0, 0), new Vector3(-0.8f, 0.8f, 0.8f)), cream * 0.9f, tan * 0.85f, Themeable.Role.Static, 0.3f, 0.03f);
             var rw = Node("Right Wing", root.transform, new Vector3(0.07f, 0.17f, -0.01f) * 0.8f);
-            Theme(Shape("Wing", rw.transform, Vector3.zero, wing, glow, null, Vector3.one * 0.8f), cream * 0.9f, cream, Themeable.Role.Static, 0.3f, 0.3f);
+            Theme(Shape("Wing", rw.transform, Vector3.zero, wing, glow, null, Vector3.one * 0.8f), cream * 0.9f, tan * 0.85f, Themeable.Role.Static, 0.3f, 0.03f);
             var eyes = new Renderer[2];
             for (int i = 0; i < 2; i++)
             {
@@ -1011,13 +1014,35 @@ namespace NightmareToDream.EditorTools
                 i++;
             }
 
-            for (int i = 0, tries = 0; i < 90 && tries < 4000; tries++)
+            for (int i = 0, tries = 0; i < 140 && tries < 6000; tries++)
             {
                 var p = Spot();
                 if (SmallBlocked(p)) continue;
                 MakeWoodsFlower(under, p);
                 i++;
             }
+            // Patches of flowers, one colour each, like little meadows among the trees.
+            for (int k = 0, tries = 0; k < 18 && tries < 3000; tries++)
+            {
+                var centre = Spot();
+                if (SmallBlocked(centre)) continue;
+                Color patch = Color.HSVToRGB(R(0.5f, 1f) % 1f, 0.4f, 0.9f);
+                int count = rng.Next(5, 9);
+                for (int j = 0; j < count; j++)
+                {
+                    var p = centre + new Vector3(R(-1.1f, 1.1f), 0, R(-1.1f, 1.1f));
+                    if (!SmallBlocked(p)) MakeWoodsFlower(under, p, patch);
+                }
+                k++;
+            }
+            // Flowers along both edges of the trail, so the way is lined with them.
+            for (float z = SouthZ + 2f; z < NorthZ - 2f; z += R(1.6f, 3f))
+                foreach (float side in new[] { -1f, 1f })
+                {
+                    if (R(0f, 1f) > 0.55f) continue;
+                    var p = new Vector3(TrailX(z) + side * R(1.2f, 1.9f), 0, z);
+                    if (!SmallBlocked(p)) MakeWoodsFlower(under, p);
+                }
 
             var stump = M("Forest Stump", () =>
             {
@@ -1118,12 +1143,12 @@ namespace NightmareToDream.EditorTools
             OnLayer(tuft, detailLayer);
         }
 
-        static void MakeWoodsFlower(Transform parent, Vector3 pos)
+        static void MakeWoodsFlower(Transform parent, Vector3 pos, Color? petalColor = null)
         {
             var root = Node("Flower", parent, OnWoods(pos), new Vector3(0, R(0, 360), 0));
             int v = rng.Next(FlowerVariants);
             Theme(Shape("Stem", root.transform, Vector3.zero, M($"Flower Stem {v}", () => MeshFactory.FlowerStem(400 + v)), S(Mat.Grass)), GrassColor, GrassColor);
-            Color petal = Color.HSVToRGB(R(0.5f, 1f) % 1f, 0.4f, 0.9f);
+            Color petal = petalColor ?? Color.HSVToRGB(R(0.5f, 1f) % 1f, 0.4f, 0.9f);
             var blossom = Shape("Blossom", root.transform, new Vector3(0, 0.3f, 0), M($"Blossom {v}", () => MeshFactory.Blossom(500 + v, 5 + v % 3)), glow);
             Theme(blossom, petal, petal, Themeable.Role.Flower, 0.25f, 0.25f);
             root.AddComponent<Swayer>().degrees = 15f;
@@ -1596,12 +1621,16 @@ namespace NightmareToDream.EditorTools
                 float a = i * 10f * Mathf.Deg2Rad + R(-0.05f, 0.05f), r = R(6.5f, 9f);
                 MakeWoodsFlower(root.transform, c + new Vector3(Mathf.Cos(a) * r, 0, Mathf.Sin(a) * r));
             }
-            // Moon flowers that can be picked in the dream, close around the stump (one of them wakes the music box).
+            // Moon flowers, out at the edge of the clearing among the trees, spread all around it: not next to
+            // the music box, so they have to be looked for (any flower wakes the box, these are just the tallest).
             var pickColors = new[] { new Color(1f, 0.7f, 0.85f), new Color(0.95f, 0.92f, 1f), new Color(0.8f, 0.7f, 1f) };
-            for (int i = 0; i < 7; i++)
+            for (int i = 0, tries = 0; i < 7 && tries < 400; tries++)
             {
-                float a = (200f + i * 22f + R(-6f, 6f)) * Mathf.Deg2Rad, r = R(2f, 3.4f);
-                MakePickFlower(root.transform, c + new Vector3(Mathf.Cos(a) * r, 0, Mathf.Sin(a) * r), pickColors[i % pickColors.Length]);
+                float a = (i * 360f / 7f + R(-20f, 20f)) * Mathf.Deg2Rad, r = R(10f, 13.5f);
+                var p = c + new Vector3(Mathf.Cos(a) * r, 0, Mathf.Sin(a) * r);
+                if (SmallBlocked(p)) continue;
+                MakePickFlower(root.transform, p, pickColors[i % pickColors.Length]);
+                i++;
             }
             var flies = Node("Clearing Glowflies", root.transform, Vector3.zero).transform;
             for (int i = 0; i < 12; i++) Glowfly(flies, c + new Vector3(R(-6f, 6f), R(0.8f, 2.2f), R(-6f, 6f)));
@@ -1707,7 +1736,7 @@ namespace NightmareToDream.EditorTools
             AnimalMeshes.HornBase(b, out var hornPos, out var hornRot);
             var hornNode = Node("Horn", head, hornPos);
             hornNode.transform.localRotation = hornRot;
-            var horn = Shape("Horn", hornNode.transform, Vector3.zero, M("Unicorn Horn", AnimalMeshes.Horn), glow, null, new Vector3(0.9f, 0.48f, 0.9f));
+            var horn = Shape("Horn", hornNode.transform, Vector3.zero, M("Unicorn Horn", AnimalMeshes.Horn), rainbow, null, new Vector3(0.9f, 0.48f, 0.9f));
             var hornTip = Node("Horn Tip", hornNode.transform, new Vector3(0, 0.48f, 0)).transform;
             var hornLight = PointLight("Horn Light", hornNode.transform, new Vector3(0, 0.3f, 0), new Color(1f, 0.9f, 0.7f), 1.2f, 4f);
             var eyes = new Renderer[2];

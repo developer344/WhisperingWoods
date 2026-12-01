@@ -21,6 +21,8 @@ namespace NightmareToDream
         public const string GlowOnTop = "GlowOnTop";
         /// <summary>Clear glass (the jar, the hourglass): see-through in the middle, bright at the edges.</summary>
         public const string Glass = "Glass";
+        /// <summary>The unicorn's horn: pastel rainbow bands spiralling up it and flowing to the tip.</summary>
+        public const string Rainbow = "Rainbow";
         public const string Bark = "Bark", Wood = "Wood", Planks = "Planks", Stone = "Stone", Masonry = "Masonry",
             Ground = "Ground", Foliage = "Foliage", Grass = "Grass", Plaster = "Plaster", Fabric = "Fabric",
             Metal = "Metal", Roof = "Roof", Water = "Water", Fur = "Fur", Feathers = "Feathers", CarvedStone = "CarvedStone";
@@ -36,7 +38,7 @@ namespace NightmareToDream
             if (m == null)
             {
                 var shader = Shader.Find(name == Transparent ? "Sprites/Default" : name == Overlay ? "NTD/Overlay" : name == HandMask ? "NTD/HandMask"
-                    : name == ControllerMasked ? "NTD/ControllerMasked" : name == TextOnTop ? "TextMeshPro/Mobile/Distance Field Overlay" : name == UICard ? "NTD/UICard" : name == GlowOnTop ? "NTD/GlowOnTop" : name == Glass ? "NTD/Glass"
+                    : name == ControllerMasked ? "NTD/ControllerMasked" : name == TextOnTop ? "TextMeshPro/Mobile/Distance Field Overlay" : name == UICard ? "NTD/UICard" : name == GlowOnTop ? "NTD/GlowOnTop" : name == Glass ? "NTD/Glass" : name == Rainbow ? "NTD/Rainbow"
                     : name == Lit || name == Glow ? "Standard" : "NTD/Surface");
                 if (shader == null) shader = Shader.Find("Standard");
                 m = new Material(shader) { name = name };

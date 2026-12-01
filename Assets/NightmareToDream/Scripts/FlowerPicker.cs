@@ -31,7 +31,13 @@ namespace NightmareToDream
                 if (grip && !gripWas[i] && held[i] == null)
                 {
                     var f = Nearest(hand.position);
-                    if (f != null)
+                    if (f == null)
+                    {
+                        // The nightmare self reaching for a bud: it can't be taken, and the bud shows it.
+                        var bud = NearestBud(hand.position);
+                        if (bud != null) bud.Refuse(i == 0 ? -1 : 1);
+                    }
+                    else
                     {
                         f.Take(hand);
                         held[i] = f;
@@ -46,6 +52,19 @@ namespace NightmareToDream
                 }
                 gripWas[i] = grip;
             }
+        }
+
+        PickFlower NearestBud(Vector3 p)
+        {
+            PickFlower best = null;
+            float bestD = reach;
+            foreach (var f in PickFlower.All)
+            {
+                if (f == null || f.CanPick || f.InBox || f.Held) continue;
+                float d = f.DistanceTo(p);
+                if (d < bestD) { bestD = d; best = f; }
+            }
+            return best;
         }
 
         PickFlower Nearest(Vector3 p)
