@@ -102,6 +102,11 @@ namespace NightmareToDream
         Vector3 home, wanderTarget;
         Renderer[] renderers;
         float wait, phase, comeOutTimer;
+        // Smoothing, so nothing pops: walking starts and stops with a margin (no flicker at the goal),
+        // the height eases over bumps, and the rabbit's hop fades in and out.
+        bool walking;
+        float moveBlend, groundY;
+        bool groundKnown;
         Quaternion[] legRest;
 
         void OnEnable() => All.Add(this);
@@ -158,15 +163,31 @@ namespace NightmareToDream
 
             var rig = PlayerRig.Instance;
             Vector3 goal = rig != null ? LeadPoint(rig.Head.position) : wanderTarget;
+            // If the way they know leads back behind the player (the dream's trials come in any order),
+            // they don't run off: they walk along beside the player instead.
+            if (rig != null)
+            {
+                Vector3 g = goal - rig.Head.position; g.y = 0;
+                if (g.magnitude > 9f)
+                {
+                    Vector3 fwd = rig.Head.forward; fwd.y = 0;
+                    fwd = fwd.sqrMagnitude > 0.01f ? fwd.normalized : Vector3.forward;
+                    goal = rig.Head.position + fwd * 2.2f + Vector3.Cross(Vector3.up, fwd) * laneOffset;
+                }
+            }
             Vector3 pos = transform.position;
             Vector3 to = goal - pos; to.y = 0;
-            bool moving = to.magnitude > 0.35f;
+            // Start walking when the goal is clearly away, stop when clearly there: no flicker in between.
+            float dist = to.magnitude;
+            if (walking ? dist < 0.3f : dist > 0.9f) walking = !walking;
+            bool moving = walking;
+            moveBlend = Mathf.MoveTowards(moveBlend, moving ? 1f : 0f, Time.deltaTime * 4f);
             float space = PersonalSpace;
             Vector3 fromPlayer = Vector3.zero;
             if (rig != null) { fromPlayer = pos - rig.Head.position; fromPlayer.y = 0; }
             if (moving)
             {
-                float spd = speed * Mathf.Clamp(to.magnitude / 2f, 0.5f, 2f);
+                float spd = speed * Mathf.Clamp(to.magnitude / 2f, 0.5f, 2f) * Mathf.Lerp(0.4f, 1f, moveBlend);
                 Vector3 dir = to.normalized;
                 // Never through the player: near them, steer away and around (slide along their side).
                 float d = fromPlayer.magnitude;
@@ -198,16 +219,33 @@ namespace NightmareToDream
                 float d = rel.magnitude;
                 if (d < space)
                 {
+                    // Steps aside quickly but smoothly (it used to jump there in one frame).
                     Vector3 outward = d > 0.01f ? rel / d : -transform.forward;
                     Vector3 p = rig.Head.position + outward * space;
-                    pos.x = p.x; pos.z = p.z;
+                    p.y = pos.y;
+                    pos = Vector3.MoveTowards(pos, p, Time.deltaTime * 4f);
                 }
             }
 
+            // The animals keep a little room from each other, so they never stand inside one another.
+            if (kind != Kind.Owl)
+            {
+                foreach (var o in All)
+                {
+                    if (o == this || !o.Revealed || o.kind == Kind.Owl) continue;
+                    Vector3 r = pos - o.transform.position; r.y = 0;
+                    float m = r.magnitude, min = (PersonalSpace + o.PersonalSpace) * 0.5f;
+                    if (m < min && m > 0.001f) pos += r / m * (min - m) * Mathf.Min(1f, Time.deltaTime * 4f);
+                }
+            }
+
+            // Height eases over bumps and stepping stones instead of snapping.
             float ground = GroundProbe.Height(pos);
-            if (kind == Kind.Owl) pos.y = ground + 2.4f + Mathf.Sin(Time.time * 2f + phase) * 0.25f;
-            else if (kind == Kind.Rabbit) pos.y = ground + (moving ? Mathf.Abs(Mathf.Sin(Time.time * 9f + phase)) * 0.14f : 0f);
-            else pos.y = ground;
+            groundY = groundKnown ? Mathf.Lerp(groundY, ground, Mathf.Min(1f, Time.deltaTime * 12f)) : ground;
+            groundKnown = true;
+            if (kind == Kind.Owl) pos.y = groundY + 2.4f + Mathf.Sin(Time.time * 2f + phase) * 0.25f;
+            else if (kind == Kind.Rabbit) pos.y = groundY + Mathf.Abs(Mathf.Sin(Time.time * 9f + phase)) * 0.14f * moveBlend;
+            else pos.y = groundY;
             transform.position = pos;
             AnimateLegs(moving);
         }

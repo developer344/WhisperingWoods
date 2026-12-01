@@ -19,7 +19,7 @@ namespace NightmareToDream
     /// unfinished one you're standing at, else the next one.
     ///
     /// The goals are written on signs in the woods (ObjectiveSign), not floated in front of the player.
-    /// Instructions are hints: nothing pops up on its own; press B or Y and Pip gives the next hint for
+    /// Pip only tells the story; it never instructs unasked. Instructions are hints: nothing pops up on its own; press B or Y and Pip gives the next hint for
     /// the current step, a little more direct each time. Every task ends with a badge (Badges.Award).
     ///
     /// Editor debug keys: F1 catch glowflies · F2 next step · F3 skip to the dream · F4 spring at the lake
@@ -55,12 +55,12 @@ namespace NightmareToDream
         static readonly Color LightGold = new Color(1f, 0.85f, 0.35f), Blue = new Color(0.5f, 0.75f, 1f), Violet = new Color(0.8f, 0.55f, 1f);
         static readonly Color Green = new Color(0.45f, 1f, 0.55f), Pink = new Color(1f, 0.6f, 0.85f);
 
-        bool shrineFound, shadowCalled, hiddenRune, fadeHintGiven, wokenTold;
-        bool tryingTree, treeStrained, heavyTold, hopTold;
-        bool levitateTold, lakeTold, clearingTold, unicornTold, ceremonyStarted;
+        bool shrineFound, shadowCalled, hiddenRune, fadeHintGiven;
+        bool tryingTree, treeStrained, hopTold;
+        bool ceremonyStarted;
         bool friendsDone, treeDone, springDone, danceDone;
         int riddlesShown = 1;   // how many runes the shrine sign has revealed
-        float stepTime, danceTime, notDancingTime, signTimer, hintCooldown;
+        float stepTime, danceTime, signTimer, hintCooldown, lastDanced = -99f;
         int hintIndex;
 
         void Awake()
@@ -121,10 +121,8 @@ namespace NightmareToDream
             // The nightmare self, felt before it is explained: heavy, small, in the dark.
             Pip.Say("Psst! It's me, Pip, up here! We're in the nightmare. Feel how heavy your feet are?", 5f);
             yield return Pacing.Quiet(0.5f);
-            // The goal of the whole night, and the first task, in one card.
-            PromptUI.Show(PromptUI.Kind.Goal, "Your goal",
-                "Turn the nightmare into a dream: bring the <b>Shrine of Courage</b> its three runes.\n" +
-                "First, your wand has gone dark. Catch five <b>glowflies</b> to light it!", 9f);
+            // The goal of the whole night, told as story (in the dream, only hints speak to the player).
+            PromptUI.Show("Your wand has gone dark. Somewhere in these woods, the Shrine of Courage waits for its three lost runes: only they can lift the nightmare.", 9f);
             Go(Step.CatchGlowflies);
         }
 
@@ -189,6 +187,10 @@ namespace NightmareToDream
                     if (danceDone) return new HintSet(null, null, AllDreamDone
                         ? "All four trials done! Go to the Moon Clearing, past the river: the unicorn is waiting."
                         : "The unicorn will bless your wand once all four dream trials are done. Look at a sign to see what's left.");
+                    if (MusicBox.WaitingForFlower) return new HintSet(null, null,
+                        "The music box in the Moon Clearing is silent. Where its ballerina stood, a little holder glows, waiting for a flower.",
+                        "Pick a flower: reach it with your hand and hold <b>grip</b>. Only the dream self can pick flowers.",
+                        "Hold the flower to the glowing holder inside the music box. It spins there, and the music starts. Then dance!");
                     return new HintSet(SpiritGuide.Gesture.Dance, "Wave both hands",
                     springDone ? "Cross the stepping stones to the Moon Clearing." : "The Moon Clearing is across the river. The ice is thick: walk right over it.",
                     "Follow the music to the music box. The glowing steps around it light up with the beat.",
@@ -217,14 +219,24 @@ namespace NightmareToDream
             }
             int i = Mathf.Min(hintIndex, h.lines.Length - 1);
             if (h.gesture.HasValue) SpiritGuide.Show(h.gesture.Value, h.caption);
+            if (h.gesture == SpiritGuide.Gesture.Whistle && Pip.Instance != null) Pip.Instance.DemonstrateWhistle();
             Pip.Hint(h.lines[i], h.lines.Length > 1 ? $"Hint {i + 1} of {h.lines.Length}" : "Hint");
             hintIndex++;
         }
 
         // ---------------------------------------------------------------- the signs: the board
 
-        static string Mark(bool done) => done ? "●" : "○";
-        static string Done(string s) => TextStyle.Tint(s, TextStyle.Muted);
+        // The signs read like old carved woodland signs: story, not a checklist (no tick boxes or "trials"
+        // counters). What is done fades to a softer ink. Colours follow the sign's ink for this world
+        // (ObjectiveSign: light letters on the dark nightmare wood, dark letters on the sunlit dream wood).
+        static string Soft(string s, bool dream) => TextStyle.Tint("<i>" + s + "</i>", ObjectiveSign.SoftInk(dream));
+        static string Accent(string s, bool dream) => TextStyle.Tint(s, ObjectiveSign.AccentInk(dream));
+
+        static string RunesHome(int placed) =>
+            placed >= 3 ? "All three runes have come home." :
+            placed == 2 ? "Two runes have come home. One is still lost." :
+            placed == 1 ? "One rune has come home. Two are still lost." :
+                          "Its three runes are lost in these woods.";
 
         void UpdateSigns()
         {
@@ -232,60 +244,65 @@ namespace NightmareToDream
             var wand = Wand.Instance;
             int carried = wand != null ? wand.Runes : 0;
             int placed = Shrine.Instance != null ? Shrine.Instance.Placed : 0;
-
-            string Trial(bool done, string text) => done ? $"● {Done(text)}" : $"○ {text}";
-            string dreamList =
-                Trial(friendsDone, "Call your animal friends") + "\n" +
-                Trial(treeDone, "Lift the fallen tree") + "\n" +
-                Trial(springDone, "Wake spring at the river") + "\n" +
-                Trial(danceDone, "Dance in the Moon Clearing");
-            int dreamDone = DreamDone;
+            bool lit = wand != null && wand.IsLit;
 
             if (!dream)
             {
                 ObjectiveSign.Set("Start",
                     TextStyle.Title("The Whispering Woods") + "\n" +
-                    "A nightmare spell lies on these woods.\n\n" +
-                    Trial(wand != null && wand.IsLit, "Light your wand") + "\n" +
-                    Trial(shrineFound, "Follow the path to the shrine") + "\n" +
-                    Trial(placed >= 3, $"Lift the spell: {placed} of 3 runes"));
+                    "A nightmare lies on these woods.\n\n" +
+                    (!lit ? "Only a light can find the way\nto the Shrine of Courage."
+                     : placed == 0 ? "The path leads on\nto the Shrine of Courage."
+                     : Accent(RunesHome(placed), false)));
 
-                string Rune(int n, string name, string riddle, string unlocks)
+                string Rune(int n, string name, string riddle)
                 {
-                    if (placed >= n) return $"● {Done(name + ": placed")}";
-                    if (carried >= n) return $"» <b>{name}: found!</b>\n<size=85%>Touch the moon disc to place it.</size>";
-                    if (riddlesShown >= n) return $"○ <b>{name}</b>\n<size=85%><i>{riddle}</i></size>";
-                    return $"○ ? ? ?\n<size=85%>{unlocks}</size>";
+                    if (placed >= n) return Soft(name + " is home.", false);
+                    if (carried >= n) return $"<b>{name}</b>\n<size=85%>is on your wand. Bring it to my moon.</size>";
+                    if (riddlesShown >= n) return $"<b>{name}</b>\n<size=85%><i>{riddle}</i></size>";
+                    return null;
                 }
+                var lines = new System.Collections.Generic.List<string>();
+                foreach (var r in new[] { Rune(1, "The Rune of Light", "Light in the dark."),
+                                          Rune(2, "The Rune of Stillness", "When the hooves hunt you, be still and unseen."),
+                                          Rune(3, "The Rune of Courage", "Do not run from what hunts you. Call it.") })
+                    if (r != null) lines.Add(r);
+                if (placed < 3 && riddlesShown < 3) lines.Add(Soft("More words wait to be revealed…", false));
                 ObjectiveSign.Set("Shrine",
                     TextStyle.Title("Shrine of Courage") + "\n" +
-                    "<size=90%>Fill the three slots, one by one.\nEach rune you place wakes the next trial.</size>\n\n" +
-                    Rune(1, "Rune of Light", "Light in the dark.", "") + "\n" +
-                    Rune(2, "Rune of Stillness", "When the hooves hunt you, be still and unseen.", "Wakes when the first is placed.") + "\n" +
-                    Rune(3, "Rune of Courage", "Don't run from what hunts you. Call it.", "Wakes when the second is placed.") + "\n\n" +
-                    TextStyle.Tint($"{placed} of 3 placed", TextStyle.Gold));
+                    "<size=90%>Bring back my three runes,\nand the nightmare will lift.</size>\n\n" +
+                    string.Join("\n", lines));
                 ObjectiveSign.Set("Lake",
                     TextStyle.Title("The Frozen River") + "\n" +
-                    "The ice is thick and the water black.\nNo way across, for now.");
+                    "The ice is thick and the water black.\nNo one crosses in a nightmare.");
                 ObjectiveSign.Set("Clearing",
                     TextStyle.Title("The Moon Clearing") + "\n" +
                     "Broken music plays in the dark.");
             }
             else
             {
+                string Gift(bool done, string open, string closed) => done ? Soft(closed, true) : open;
+                string gifts =
+                    Gift(friendsDone, "Call your hidden friends", "Your friends are with you") + "\n" +
+                    Gift(treeDone, "Lift the fallen tree", "The fallen tree has moved") + "\n" +
+                    Gift(springDone, "Wake spring at the river", "Spring has come to the river") + "\n" +
+                    Gift(danceDone, "Wake the music box with a flower,\nand dance", "The unicorn danced with you");
                 string list = TextStyle.Title("The Dream") + "\n" +
-                              "Same woods. A different you.\n<size=85%>Four trials, in any order.</size>\n\n" + dreamList + "\n\n" +
-                              TextStyle.Tint(dreamDone < 4 ? $"{dreamDone} of 4 dream trials" : "All done! To the Moon Clearing", TextStyle.Gold);
+                              "Same woods. A different you.\n" +
+                              "<size=90%>Four wonders wait, in any order:</size>\n\n" + gifts +
+                              (AllDreamDone ? "\n\n" + Accent("The unicorn waits in the Moon Clearing.", true) : "");
                 ObjectiveSign.Set("Start", list);
                 ObjectiveSign.Set("Shrine", list);
                 ObjectiveSign.Set("Lake", springDone
-                    ? TextStyle.Title("The River") + "\nSpring has come.\nCross on the stepping stones."
-                    : TextStyle.Title("The Frozen River") + "\nSpring comes to those who are still.\nSit in the white circle on the bank.\n<size=85%>The ice is thick: you can walk across.</size>");
+                    ? TextStyle.Title("The River") + "\nSpring has come.\nThe stepping stones lead on."
+                    : TextStyle.Title("The Frozen River") + "\nSpring sleeps under the ice.\nIt wakes for those who sit\nvery still beside it.");
                 ObjectiveSign.Set("Clearing", Current >= Step.Ceremony
                     ? TextStyle.Title("The Moon Clearing") + "\nThe unicorn blessed your wand."
                     : danceDone
-                        ? TextStyle.Title("The Moon Clearing") + "\nThe unicorn danced with you.\nFinish every dream trial,\nand it will bless your wand."
-                        : TextStyle.Title("The Moon Clearing") + "\nDance with the woods,\nand the unicorn will come.");
+                        ? TextStyle.Title("The Moon Clearing") + "\nThe unicorn danced with you.\nWhen the woods have shown you\nall their wonders, it will\nbless your wand."
+                        : MusicBox.WaitingForFlower
+                            ? TextStyle.Title("The Moon Clearing") + "\nThe music box sleeps.\nA flower in its heart\nwill wake its song."
+                            : TextStyle.Title("The Moon Clearing") + "\nDance with the woods,\nand the unicorn will come.");
             }
         }
 
@@ -295,7 +312,7 @@ namespace NightmareToDream
         public void OnWandLit()
         {
             if (Wand.Instance != null) Wand.Instance.AddRune();
-            Badges.Award("Rune of Light", "Rune 1 of 3. Place it in the shrine to wake the next trial.", LightGold);
+            Badges.Award("Rune of Light", "Light in the dark. The shrine has waited long for it.", LightGold, true);
             Go(Step.FindShrine);
             StartCoroutine(AfterWandLit());
         }
@@ -303,7 +320,7 @@ namespace NightmareToDream
         IEnumerator AfterWandLit()
         {
             yield return Pacing.Quiet(1f);
-            Pip.Say("Light! That's your first rune. Now follow me to the Shrine of Courage. I'll fly ahead!", 5f);
+            Pip.Say("Light! Your first rune… The Shrine of Courage has waited a long time for it.", 5f);
         }
 
         /// <summary>Waits for Pip to finish talking (and the badge to land), then runs the next beat.</summary>
@@ -316,12 +333,8 @@ namespace NightmareToDream
         /// <summary>The wand is getting dim. No pop-up: the dimming is the clue, and the hint button explains.</summary>
         public void OnWandFading() => fadeHintGiven = false;
 
-        public void OnWandWoken()
-        {
-            if (wokenTold) return;
-            wokenTold = true;
-            PromptUI.Status("The glowflies wake up", 2f);
-        }
+        /// <summary>Shaking woke the glowflies: no pop-up, the brighter wand says it.</summary>
+        public void OnWandWoken() { }
 
         public void OnTouched(TouchReactive t) { }
 
@@ -343,7 +356,6 @@ namespace NightmareToDream
         public void OnRunePlaced(int count)
         {
             UpdateSigns();
-            if (count < 3) PromptUI.Status($"Rune {count} of 3 placed · the next trial wakes", 3f);
             if (count == 1) StartCoroutine(HoofbeatsCome());
             else if (count == 2) StartCoroutine(CourageAwaits());
         }
@@ -357,7 +369,6 @@ namespace NightmareToDream
             yield return TryTheTree();
             riddlesShown = Mathf.Max(riddlesShown, 2);
             UpdateSigns();
-            Pip.Say("Look, the shrine's sign has changed: a new trial!", 4f);
             yield return Pacing.Wait(pauseBetweenRunes * 0.5f);
             if (MusicBox.Instance != null) MusicBox.Instance.Play();
             yield return Pacing.Wait(4f);
@@ -370,7 +381,7 @@ namespace NightmareToDream
                 if (Stalker.Instance != null) Stalker.Instance.Agitate(Time.deltaTime * 0.78f / circling);
                 yield return null;
             }
-            if (!hiddenRune) Pip.Say("Shh… hooves! Quick, hide inside the glowing bush!", 4f, true);
+            if (!hiddenRune) Pip.Say("Shh… hooves! Something is hunting us…", 4f, true);
         }
 
         /// <summary>
@@ -384,13 +395,13 @@ namespace NightmareToDream
             tryingTree = true;
             treeStrained = false;
             hintIndex = 0;
-            Pip.Say("See that fallen tree blocking the path? Try to lift it, like the spellbook. Point, then shake!", 6f);
+            // Story, not instruction: the memory of the spellbook is the invitation (B/Y explains how).
+            Pip.Say("A fallen tree blocks our way… In the tower you lifted a spellbook. But here?", 6f);
             for (float t = 0; t < 25f * Pacing.Scale && !treeStrained; t += Time.deltaTime) yield return null;
             tryingTree = false;
-            heavyTold = true;
             yield return Pacing.Quiet(treeStrained ? 0.6f : 0.2f);
-            Pip.Say((treeStrained ? "Too heavy! " : "Trust me, it won't budge. ") +
-                    "In the nightmare, fear makes everything heavy. Remember this tree: in the dream, you'll lift it!", 6f);
+            Pip.Say(treeStrained ? "Too heavy… In a nightmare, fear makes everything heavy."
+                                 : "It would never budge anyway. In a nightmare, fear makes everything heavy.", 6f);
             yield return Pacing.Quiet(1f);
         }
 
@@ -398,9 +409,6 @@ namespace NightmareToDream
         void OnStrained(Levitatable lev)
         {
             if (fallenTree != null && lev.transform == fallenTree) treeStrained = true;
-            if (tryingTree || heavyTold) return;
-            heavyTold = true;
-            PromptUI.Status("Too heavy… fear makes everything heavy here", 3f);
         }
 
         /// <summary>The nightmare self tried to hop (teleport): it can't. Said once.</summary>
@@ -408,14 +416,14 @@ namespace NightmareToDream
         {
             if (hopTold) return;
             hopTold = true;
-            PromptUI.Status("No hopping in the nightmare: your feet are too heavy", 3f);
+            PromptUI.Status("Your feet are too heavy to leap…", 3f);
         }
 
         void EarnStillness()
         {
             hiddenRune = true;
             if (Wand.Instance != null) Wand.Instance.AddRune();
-            Badges.Award("Rune of Stillness", "Rune 2 of 3. Place it in the shrine to wake the last trial.", Blue);
+            Badges.Award("Rune of Stillness", "Still and unseen, you were never found.", Blue, true);
             Go(Step.PlaceStillness);
         }
 
@@ -454,7 +462,7 @@ namespace NightmareToDream
         IEnumerator FaceTheFear()
         {
             if (Stalker.Instance != null) Stalker.Instance.active = false;   // the circling stops: it is coming
-            Pip.Say("It heard you. Don't run. Stay right here.", 4f, true);
+            Pip.Say("It heard you… here it comes.", 4f, true);
             yield return Pacing.Wait(2f);
             if (Unicorn.Instance != null) Unicorn.Instance.AppearAsShadow();
             else OnShadowGone();
@@ -471,15 +479,13 @@ namespace NightmareToDream
         IEnumerator AfterShadow()
         {
             yield return Pacing.Wait(1.5f);   // let the shadow fade away first
-            Badges.Award("Rune of Courage", "Rune 3 of 3. Place it and the nightmare lifts.", Violet);
-            yield return Pacing.Quiet(1f);
-            Pip.Say("Only a shadow… and you faced it.", 4f);
+            Badges.Award("Rune of Courage", "You called your fear… and it was only a shadow.", Violet, true);
         }
 
         IEnumerator FriendsArrived()
         {
             yield return Pacing.Quiet(1f);
-            Pip.Say("They were hiding all along! Follow them: they know the way.", 4f);
+            Pip.Say("They were hiding all along!", 3f);
             yield return Pacing.Quiet(1f);
             LeadOn();
         }
@@ -508,13 +514,10 @@ namespace NightmareToDream
             yield return Pacing.Wait(3f);
             // The unicorn waits in the clearing from the start, so the dance can come first, last or in between.
             if (Unicorn.Instance != null) Unicorn.Instance.EnterClearing();
-            levitateTold = true;   // the card below points at the tree already
-            Pip.Say("The nightmare is gone! You were only scared. Now: four dream trials, in any order you like!", 5f);
+            Pip.Say("The nightmare is gone… You were only scared.", 4f);
             yield return Pacing.Quiet(1f);
-            // The two selves side by side, in things the player has just felt and can try at once.
-            PromptUI.Show(PromptUI.Kind.Goal, "What changed",
-                "<b>In the nightmare</b>: slow, heavy steps. Small. No hopping. The tree wouldn't budge.\n" +
-                "<b>In the dream</b>: light, quick steps. Tall. You can hop. And that tree? Try it!", 11f);
+            // The two selves side by side, told as story: what the player has just felt, and what is new.
+            PromptUI.Show("Your steps are light and quick now, and you stand tall. The fear that made everything heavy is gone… even that old fallen tree.", 9f);
             yield return Pacing.Quiet(1f);
             Go(Step.CallFriends);
         }
@@ -543,7 +546,7 @@ namespace NightmareToDream
         {
             danceDone = true;
             Badges.Award("Dance Badge", $"Dream trial {DreamDone} of 4. The unicorn danced with you.", Pink);
-            if (!AllDreamDone) StartCoroutine(Then(1f, () => Pip.Say("The unicorn loves you! It will bless your wand once the other trials are done.", 5f)));
+            if (!AllDreamDone) StartCoroutine(Then(1f, () => Pip.Say("The unicorn will bless your wand… once your other trials are done.", 5f)));
             TrialDone();
         }
 
@@ -555,7 +558,7 @@ namespace NightmareToDream
             Go(Step.Clearing);
             SetRoute(routeToClearing);
             if (!InClearing(PlayerRig.Instance != null ? PlayerRig.Instance.Head.position : Vector3.zero))
-                StartCoroutine(Then(1.5f, () => Pip.Say("All four dream trials! Now to the Moon Clearing: the unicorn is waiting for you.", 5f)));
+                StartCoroutine(Then(1.5f, () => Pip.Say("All four dream trials… Somewhere in the Moon Clearing, the unicorn is waiting.", 5f)));
         }
 
         /// <summary>The animals lead to the first unfinished place along the trail.</summary>
@@ -619,7 +622,7 @@ namespace NightmareToDream
             ProgressBar.Hide();
             PromptUI.Clear();
             yield return Pacing.Quiet(0.5f);
-            Pip.Say("Hold your wand out. The unicorn will bless it.", 4f);
+            Pip.Say("The unicorn… it's coming to bless your wand!", 4f);
             if (MusicBox.Instance != null) MusicBox.Instance.End();
             yield return Pacing.Wait(1.5f);
             Firefly.SwirlCenter = null;
@@ -627,7 +630,7 @@ namespace NightmareToDream
             if (Wand.Instance != null) Wand.Instance.MakePermanent();
             if (WitchAvatar.Instance != null) WitchAvatar.Instance.AddStarCloak();
             Fx.Play2D(ProceduralAudio.Chime, 1f, 0.6f);
-            Badges.Award("True Wizard", "Your light is yours now, awake or asleep.", LightGold);
+            Badges.Award("True Wizard", "Your light is yours now, awake or asleep.", LightGold, true);
             yield return Pacing.Quiet(1.5f);
             Pip.Say("You're a true wizard. Time to wake up…", 4f);
             yield return Pacing.Quiet(1f);
@@ -677,17 +680,6 @@ namespace NightmareToDream
             if (DreamOpen)
             {
                 UpdateFocus(head);
-                if (!treeDone && !levitateTold && fallenTree != null && Vector3.Distance(head, fallenTree.position) < 8f)
-                {
-                    levitateTold = true;
-                    Pip.Say("Our tree! Too heavy in the nightmare… but now? Point, then shake!", 4f);
-                }
-                var lake = FrozenLake.Instance;
-                if (!springDone && !lakeTold && lake != null && lake.PlayerAtShore)
-                {
-                    lakeTold = true;
-                    Pip.Say("Frozen solid! Sit in the glowing white circle and keep still to wake spring. Or just walk across the ice!", 5f);
-                }
                 Dance(rig, head);
             }
 
@@ -718,44 +710,24 @@ namespace NightmareToDream
         {
             bool inClearing = InClearing(head);
             if (inClearing && AllDreamDone) { StartCoroutine(WandCeremony()); return; }
-            if (inClearing && !clearingTold && !danceDone)
-            {
-                clearingTold = true;
-                stepTime = 0f;
-                Pip.Say("The Moon Clearing! Hear the music box? Dance to it!", 3f);
-            }
             if (!inClearing || danceDone)
             {
                 if (Firefly.SwirlCenter != null) Firefly.SwirlCenter = null;
                 return;
             }
 
-            // The progress bar shows how much dancing is left, and shines while your dancing counts.
-            ProgressBar.Set("Dancing", danceTime / danceSeconds, rig.IsDancing);
-            if (rig.IsDancing)
+            // The dance counts only to the waltz: the music box must have its flower first.
+            bool counts = rig.IsDancing && MusicBox.Playing;
+            // The progress bar appears only once the player starts dancing on their own (nothing invites
+            // it), shines while the dancing counts, and fades a few seconds after they stop.
+            if (counts) lastDanced = Time.time;
+            if (danceTime > 0f && Time.time - lastDanced < 3f) ProgressBar.Set("Dancing", danceTime / danceSeconds, counts);
+            if (counts)
             {
                 danceTime += Time.deltaTime;
-                notDancingTime = 0f;
                 Firefly.SwirlCenter = rig.Head;
-                if (!unicornTold && Unicorn.Instance != null && Unicorn.Instance.Emerged)
-                {
-                    unicornTold = true;
-                    Pip.Say("Look! The unicorn is dancing with you!", 3f);
-                }
             }
-            else
-            {
-                if (Firefly.SwirlCenter != null) Firefly.SwirlCenter = null;
-                if (danceTime > 0.5f)
-                {
-                    notDancingTime += Time.deltaTime;
-                    if (notDancingTime > 2.5f)
-                    {
-                        notDancingTime = -4f;
-                        PromptUI.Status("Keep both hands moving", 3f);
-                    }
-                }
-            }
+            else if (Firefly.SwirlCenter != null) Firefly.SwirlCenter = null;   // the progress bar dims instead
             if (danceTime > danceSeconds) { ProgressBar.Hide(); DanceDone(); }
         }
 

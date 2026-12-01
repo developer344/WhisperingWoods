@@ -60,9 +60,20 @@ namespace NightmareToDream
         }
 
         /// <summary>Puts the wand in the right hand for good (the tower does this if it was never picked up).</summary>
-        public void AttachToRightHand()
+        public void AttachToRightHand() => AttachToRightHand(false);
+
+        /// <summary>
+        /// The wand stays in the right hand without holding grip (as in the woods). force: even if a hand
+        /// is holding it with a grab right now (it is let go and moves to the right hand), which frees
+        /// the grip for picking flowers.
+        /// </summary>
+        public void AttachToRightHand(bool force)
         {
-            if (grab != null && grab.isSelected) return;
+            if (grab != null && grab.isSelected)
+            {
+                if (!force) return;
+                grab.enabled = false;   // lets go of the grab
+            }
             attachToRightHand = true;
             Start();
         }
@@ -95,7 +106,7 @@ namespace NightmareToDream
                 IsLit = true;
                 if (WoodsFlow.Instance != null) WoodsFlow.Instance.OnWandLit();
             }
-            else if (!IsLit) PromptUI.Status("Glowflies  " + new string('●', Glowflies) + new string('○', Mathf.Max(0, glowfliesNeeded - Glowflies)), 2f);
+            // No counter pop-up: each glowfly's chime is a step higher, and the wand glows brighter.
         }
 
         public void AddRune()

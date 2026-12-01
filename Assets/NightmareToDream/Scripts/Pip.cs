@@ -186,7 +186,7 @@ namespace NightmareToDream
             if (rig != null && rig.TriggerPressedThisFrame && askCooldown <= 0f && IsPointedAt(rig))
             {
                 askCooldown = 1f;
-                if (WorldState.Current == World.Dream) PromptUI.Status(Spells, 9f);
+                if (WorldState.Current == World.Dream) Hint(Spells, "Hint");
             }
         }
 

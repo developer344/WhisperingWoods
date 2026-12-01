@@ -204,6 +204,7 @@ namespace NightmareToDream
             s.maxDistance = 30f;
             s.rolloffMode = AudioRolloffMode.Linear;
             s.Play();
+            ProceduralAudio.KeepPlaying(s);   // restarted if an audio reset stops it
             return s;
         }
     }

@@ -234,14 +234,16 @@ namespace NightmareToDream.EditorTools
             var standPos = new Vector3(0.35f, 0f, 1.95f);
             Box("Nightstand", room, standPos + new Vector3(0, 0.27f, 0), new Vector3(0.48f, 0.54f, 0.42f), woodM, wood, true);
             Box("Nightstand Drawer", room, standPos + new Vector3(0, 0.38f, -0.215f), new Vector3(0.4f, 0.15f, 0.015f), woodM, wood * 1.1f);
-            var wand = BuildWand(room, standPos + new Vector3(-0.12f, 0.565f, -0.08f), new Vector3(0, 70, 0), false);
-            var jar = Node("Glass Jar", room, standPos + new Vector3(0.13f, 0.63f, 0.06f)).transform;
+            // The wand lies along the front edge (handle left, tip right) and the jar stands in the back
+            // corner, well clear of it (the wand's tip used to end inside the jar).
+            var wand = BuildWand(room, standPos + new Vector3(-0.18f, 0.565f, -0.13f), new Vector3(0, 85, 0), false);
+            var jar = Node("Glass Jar", room, standPos + new Vector3(0.13f, 0.63f, 0.1f)).transform;
             Theme(Shape("Jar Lid", jar, new Vector3(0, 0.1f, 0), JarLid, metal), new Color(0.6f, 0.5f, 0.3f), new Color(0.6f, 0.5f, 0.3f));
-            Shape("Jar Glass", jar, Vector3.zero, JarGlass, transparent);
-            var jarFly = Raw(PrimitiveType.Sphere, "Glowfly", jar, Vector3.zero, Vector3.one * 0.035f, glow);
+            Shape("Jar Glass", jar, Vector3.zero, JarGlass, glass);
+            var jarFly = Raw(PrimitiveType.Sphere, "Glowfly", jar, Vector3.zero, Vector3.one * 0.04f, glow);
             var jarFirefly = jarFly.AddComponent<Firefly>();
             jarFirefly.catchable = false;
-            jarFirefly.wanderRadius = 0.03f;
+            jarFirefly.wanderRadius = 0.025f;   // stays well inside the glass, below the lid
             jarFirefly.speed = 0.05f;
             PointLight("Glowfly Light", jarFly.transform, Vector3.zero, new Color(1f, 0.9f, 0.4f), 0.5f, 1.5f);
 
@@ -265,7 +267,7 @@ namespace NightmareToDream.EditorTools
             Theme(Shape("Hourglass", desk.transform, new Vector3(0.3f, 0.48f, 0f), M("Hourglass", () => MeshFactory.Lathe(new[]
             {
                 new Vector2(0, -0.1f), new Vector2(0.06f, -0.1f), new Vector2(0.055f, -0.05f), new Vector2(0.012f, 0f), new Vector2(0.055f, 0.05f), new Vector2(0.06f, 0.1f), new Vector2(0, 0.1f),
-            }, 18)), transparent), glassC, glassC);
+            }, 18)), glass), glassC, glassC);
 
             // Floating candles
             var candles = new List<Candle>();
@@ -295,7 +297,8 @@ namespace NightmareToDream.EditorTools
             sun.color = new Color(1f, 0.85f, 0.65f);
             sun.enabled = false;
 
-            // Two flower pots on the windowsill, either side of Pip's spot: they bloom when you dance (spell practice).
+            // Two flower pots on the windowsill, either side of Pip's spot: they bloom when you dance (spell
+            // practice), and the flower in the left one can be picked (the next practice step).
             var pots = new List<FlowerOpen>();
             var potMesh = M("Flower Pot", () => MeshFactory.Lathe(new[]
             {
@@ -307,10 +310,21 @@ namespace NightmareToDream.EditorTools
                 var pot = Node("Flower Pot", room, at, new Vector3(0, R(0, 360), 0)).transform;
                 Theme(Shape("Pot", pot, Vector3.zero, potMesh, S(Mat.Stone)), new Color(0.62f, 0.33f, 0.22f), new Color(0.62f, 0.33f, 0.22f));
                 int v = rng.Next(FlowerVariants);
-                Theme(Shape("Stem", pot, new Vector3(0, 0.085f, 0), M($"Flower Stem {v}", () => MeshFactory.FlowerStem(400 + v)), woodM, null, Vector3.one * 0.8f), GrassColor, GrassColor);
+                // The flower stands in the pot on its own, so it can be picked out of it.
+                var plant = Node("Potted Flower", pot, new Vector3(0, 0.085f, 0)).transform;
+                Theme(Shape("Stem", plant, Vector3.zero, M($"Flower Stem {v}", () => MeshFactory.FlowerStem(400 + v)), woodM, null, Vector3.one * 0.8f), GrassColor, GrassColor);
                 Color petal = Color.HSVToRGB(R(0.75f, 1f) % 1f, 0.45f, 0.95f);
-                var blossom = Shape("Blossom", pot, new Vector3(0, 0.33f, 0), M($"Blossom {v}", () => MeshFactory.Blossom(500 + v, 5 + v % 3)), glow);
+                var blossom = Shape("Blossom", plant, new Vector3(0, 0.245f, 0), M($"Blossom {v}", () => MeshFactory.Blossom(500 + v, 5 + v % 3)), glow);
                 Theme(blossom, petal, petal, Themeable.Role.Static, 0.35f, 0.35f);
+                if (x < 0f)
+                {
+                    // Practice: in the tower this one can be picked before any dream (anyWorld).
+                    var pick = MakePickable(plant.gameObject, blossom.transform, false);
+                    pick.anyWorld = true;
+                    var col = plant.GetComponent<CapsuleCollider>();
+                    col.height = 0.28f;
+                    col.center = new Vector3(0, 0.14f, 0);
+                }
                 var open = pot.gameObject.AddComponent<FlowerOpen>();
                 open.blossom = blossom.transform;
                 open.closedScale = 0.2f;
@@ -357,7 +371,8 @@ namespace NightmareToDream.EditorTools
         static readonly (string id, Vector3 pos, Vector3 faces)[] ObjectiveSigns =
         {
             ("Start", new Vector3(2.3f, 0, 4.2f), new Vector3(0, 0, 0)),
-            ("Shrine", new Vector3(1.9f, 0, 18.9f), new Vector3(0, 0, 15f)),
+            // Beside the shrine (on its south side, level with its front), not in front of it; turned to the trail.
+            ("Shrine", new Vector3(3.4f, 0, 18.9f), new Vector3(0, 0, 17.5f)),
             ("Lake", new Vector3(-2.3f, 0, 37f), new Vector3(0, 0, 31f)),
             ("Clearing", new Vector3(2.3f, 0, 51.2f), new Vector3(0, 0, 46f)),
         };
@@ -638,6 +653,11 @@ namespace NightmareToDream.EditorTools
 
             var fallenTree = BuildFallenTree(world);
             foreach (var sign in ObjectiveSigns) BuildObjectiveSign(world, sign.id, sign.pos, sign.faces);
+            // A few moon flowers by the trail near the shrine, where the dream begins, so picking is found early.
+            var flowersByTrail = Node("Moon Flowers", world, Vector3.zero).transform;
+            MakePickFlower(flowersByTrail, new Vector3(-1.7f, 0, 17.2f), new Color(1f, 0.7f, 0.85f));
+            MakePickFlower(flowersByTrail, new Vector3(-1.3f, 0, 18.7f), new Color(0.95f, 0.92f, 1f));
+            MakePickFlower(flowersByTrail, new Vector3(1.4f, 0, 15.8f), new Color(0.8f, 0.7f, 1f));
             var shrine = BuildShrine(world);
             BuildTrail(world);
             var lake = BuildLake(world, out var lakeShore);
@@ -1109,6 +1129,49 @@ namespace NightmareToDream.EditorTools
             root.AddComponent<Swayer>().degrees = 15f;
             root.AddComponent<FlowerOpen>().blossom = blossom.transform;
             OnLayer(root, detailLayer);
+            // Every flower can be picked in the dream. The stem and blossom stay on the detail layer (drawn
+            // only nearby), but the grab collider sits on Default: the hands only grab on that layer.
+            root.layer = 0;
+            MakePickable(root, blossom.transform, false);
+        }
+
+        /// <summary>
+        /// A moon flower that only the dream self can pick (PickFlower): a closed bud in the nightmare, open
+        /// in the dream, taken with the grip button and dropped when let go. A little taller than the wild
+        /// flowers, so it's easy to reach.
+        /// </summary>
+        static PickFlower MakePickFlower(Transform parent, Vector3 pos, Color petal)
+        {
+            var root = Node("Moon Flower", parent, OnWoods(pos), new Vector3(0, R(0, 360), 0));
+            root.transform.localScale = Vector3.one * 1.4f;
+            int v = rng.Next(FlowerVariants);
+            Theme(Shape("Stem", root.transform, Vector3.zero, M($"Flower Stem {v}", () => MeshFactory.FlowerStem(400 + v)), S(Mat.Grass)), GrassColor, GrassColor);
+            var blossom = Shape("Blossom", root.transform, new Vector3(0, 0.3f, 0), M($"Blossom {v}", () => MeshFactory.Blossom(500 + v, 5 + v % 3)), glow);
+            Theme(blossom, petal * 0.6f, petal, Themeable.Role.Flower, 0.2f, 0.55f);
+            return MakePickable(root, blossom.transform, true);
+        }
+
+        /// <summary>
+        /// Makes a flower pickable in the dream (PickFlower, picked by FlowerPicker with either hand): a
+        /// stem collider to land on, and a planted, kinematic body that falls once it is let go.
+        /// </summary>
+        static PickFlower MakePickable(GameObject root, Transform blossom, bool controlsBlossom)
+        {
+            var col = root.AddComponent<CapsuleCollider>();
+            col.direction = 1;
+            col.radius = 0.04f;
+            col.height = 0.36f;
+            col.center = new Vector3(0, 0.18f, 0);
+            var rb = root.AddComponent<Rigidbody>();
+            rb.isKinematic = true;   // planted, until it is picked and let go
+            rb.useGravity = true;
+            rb.mass = 0.05f;
+            rb.interpolation = RigidbodyInterpolation.Interpolate;
+            rb.collisionDetectionMode = CollisionDetectionMode.ContinuousSpeculative;
+            var pick = root.AddComponent<PickFlower>();
+            pick.blossom = blossom;
+            pick.controlsBlossom = controlsBlossom;
+            return pick;
         }
 
         /// <summary>Rocks and stumps; the bigger rocks can be levitated in the dream and touched in both.</summary>
@@ -1186,7 +1249,8 @@ namespace NightmareToDream.EditorTools
             var wood = new Color(0.42f, 0.3f, 0.2f);
             foreach (float x in new[] { -0.58f, 0.58f })
                 Theme(Shape("Post", t, new Vector3(x, 0.85f, 0.03f), RoundBox(new Vector3(0.08f, 1.7f, 0.08f), 0.015f), S(Mat.Wood)), wood * 0.8f, wood * 0.8f);
-            Theme(Shape("Board", t, new Vector3(0, 1.2f, 0), RoundBox(new Vector3(1.32f, 0.96f, 0.04f), 0.02f), S(Mat.Planks)), wood, wood);
+            // Dark wood in the nightmare (pale letters); pale, weathered wood in the dream (dark letters), so it reads in both.
+            Theme(Shape("Board", t, new Vector3(0, 1.2f, 0), RoundBox(new Vector3(1.32f, 0.96f, 0.04f), 0.02f), S(Mat.Planks)), wood, new Color(0.8f, 0.7f, 0.55f));
             Theme(Shape("Cap", t, new Vector3(0, 1.71f, 0.0f), RoundBox(new Vector3(1.42f, 0.06f, 0.12f), 0.02f), S(Mat.Wood)), wood * 0.7f, wood * 0.7f);
             // Carved-style lettering in the game's text style (TextStyle), written by WoodsFlow.
             var text = TextStyle.Create("Sign Text", t, new Vector3(0, 1.2f, -0.025f), 0.052f, 1.18f, TMPro.TextAlignmentOptions.Center, TextStyle.SignInk);
@@ -1487,21 +1551,15 @@ namespace NightmareToDream.EditorTools
                 Theme(Shape("Comb Tooth", bt, new Vector3(-0.13f + i * 0.0133f, top + 0.012f, -0.075f + 0.03f + len / 2f), RoundBox(new Vector3(0.008f, 0.003f, len), 0.001f), metal), silver, silver);
             }
 
-            // The ballerina on her platform.
+            // Where the ballerina used to stand: her turning platform, now with a little brass flower
+            // holder and a soft glowing ring. In the dream a picked flower goes here, spins like a
+            // ballerina, and the waltz plays (MusicBox).
             var dancer = Node("Dancer", bt, new Vector3(0.08f, top + 0.006f, 0.03f)).transform;
             Theme(Shape("Platform", dancer, Vector3.zero, M("Dancer Platform", () => MeshFactory.Lathe(new[] { new Vector2(0, 0), new Vector2(0.04f, 0), new Vector2(0.04f, 0.008f), new Vector2(0, 0.008f) }, 24)), metal), brass, brass);
-            Theme(Shape("Legs", dancer, new Vector3(0, 0.008f, 0), M("Dancer Legs", () => MeshFactory.Lathe(new[] { new Vector2(0, 0), new Vector2(0.004f, 0), new Vector2(0.006f, 0.03f), new Vector2(0, 0.03f) }, 10)), glow), pink, pink, Themeable.Role.Static, 0.25f, 0.25f);
-            Theme(Shape("Tutu", dancer, new Vector3(0, 0.036f, 0), M("Dancer Tutu", () => MeshFactory.Lathe(new[] { new Vector2(0, -0.004f), new Vector2(0.038f, -0.002f), new Vector2(0.04f, 0.002f), new Vector2(0.01f, 0.01f), new Vector2(0, 0.01f) }, 24)), glow), pink, pink, Themeable.Role.Static, 0.35f, 0.35f);
-            Theme(Shape("Body", dancer, new Vector3(0, 0.044f, 0), M("Dancer Body", () => MeshFactory.Lathe(new[] { new Vector2(0, 0), new Vector2(0.009f, 0), new Vector2(0.007f, 0.025f), new Vector2(0, 0.027f) }, 12)), glow), pink, pink, Themeable.Role.Static, 0.25f, 0.25f);
-            Theme(Shape("Head", dancer, new Vector3(0, 0.079f, 0), SphereMesh, glow, null, Vector3.one * 0.016f), new Color(1f, 0.88f, 0.78f), new Color(1f, 0.88f, 0.78f), Themeable.Role.Static, 0.25f, 0.25f);
-            var arms = M("Dancer Arms", () =>
-            {
-                var mb = new MeshBuilder();
-                foreach (float x in new[] { -1f, 1f })
-                    mb.Append(MeshFactory.Tube(new List<Vector3> { new Vector3(x * 0.007f, 0.066f, 0), new Vector3(x * 0.018f, 0.084f, 0), new Vector3(x * 0.008f, 0.1f, 0) }, (tt, aa) => 0.0022f, 5), Matrix4x4.identity);
-                return mb;
-            });
-            Theme(Shape("Arms", dancer, Vector3.zero, arms, glow), new Color(1f, 0.88f, 0.78f), new Color(1f, 0.88f, 0.78f), Themeable.Role.Static, 0.25f, 0.25f);
+            Theme(Shape("Flower Cup", dancer, new Vector3(0, 0.008f, 0), M("Flower Cup", () => MeshFactory.Lathe(new[] { new Vector2(0, 0), new Vector2(0.012f, 0), new Vector2(0.014f, 0.016f), new Vector2(0.01f, 0.018f), new Vector2(0.008f, 0.004f), new Vector2(0, 0.004f) }, 16)), metal), brass, brass);
+            var flowerHolder = Node("Flower Holder", dancer, new Vector3(0, 0.008f, 0)).transform;
+            var slotGlow = Shape("Holder Glow", dancer, new Vector3(0, 0.01f, 0), M("Holder Glow Ring", () => MeshFactory.Torus(0.03f, 0.004f, 32, 6)), glow);
+            slotGlow.GetComponent<Renderer>().shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
 
             // The lid, hinged at the back: wood outside with a gold inlay, velvet and a mirror inside.
             var lid = Node("Lid Hinge", bt, new Vector3(0, top, D / 2f)).transform;
@@ -1521,6 +1579,8 @@ namespace NightmareToDream.EditorTools
             music.lid = lid;
             music.crank = crank;
             music.dancer = dancer;
+            music.flowerHolder = flowerHolder;
+            music.slotGlow = slotGlow.GetComponent<Renderer>();
 
             // Moonbeam over the clearing, flowers around it, glowflies.
             var beam = Node("Moonbeam", root.transform, new Vector3(0, 9f, 0), new Vector3(90, 0, 0)).AddComponent<Light>();
@@ -1535,6 +1595,13 @@ namespace NightmareToDream.EditorTools
             {
                 float a = i * 10f * Mathf.Deg2Rad + R(-0.05f, 0.05f), r = R(6.5f, 9f);
                 MakeWoodsFlower(root.transform, c + new Vector3(Mathf.Cos(a) * r, 0, Mathf.Sin(a) * r));
+            }
+            // Moon flowers that can be picked in the dream, close around the stump (one of them wakes the music box).
+            var pickColors = new[] { new Color(1f, 0.7f, 0.85f), new Color(0.95f, 0.92f, 1f), new Color(0.8f, 0.7f, 1f) };
+            for (int i = 0; i < 7; i++)
+            {
+                float a = (200f + i * 22f + R(-6f, 6f)) * Mathf.Deg2Rad, r = R(2f, 3.4f);
+                MakePickFlower(root.transform, c + new Vector3(Mathf.Cos(a) * r, 0, Mathf.Sin(a) * r), pickColors[i % pickColors.Length]);
             }
             var flies = Node("Clearing Glowflies", root.transform, Vector3.zero).transform;
             for (int i = 0; i < 12; i++) Glowfly(flies, c + new Vector3(R(-6f, 6f), R(0.8f, 2.2f), R(-6f, 6f)));

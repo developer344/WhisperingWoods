@@ -20,6 +20,10 @@ namespace NightmareToDream
     /// the colour of the kind of message, a thin double border, four twinkling stars at the corners and
     /// the label in carved storybook capitals. It fades in and grows a touch when a message appears, and
     /// floats gently while it is read.
+    ///
+    /// X goes on to the next thing on every pop-up: the next message, past a status pill, past a practice
+    /// step (TowerFlow skips that step), and past a rune medallion (Badges sends it to the wrist). A small
+    /// footer on the tower's cards says so, along with SkipHint when the tutorial can be skipped.
     /// </summary>
     public class PromptUI : MonoBehaviour
     {
@@ -35,7 +39,7 @@ namespace NightmareToDream
         struct Msg { public Kind kind; public string label, text; public float seconds; public System.Action onShow; }
         readonly Queue<Msg> queue = new Queue<Msg>();
         Transform panel;
-        TextMeshPro body, label;
+        TextMeshPro body, label, footer;
         MeshFilter card;
         Material cardMat, starMat;
         Transform[] stars;
@@ -46,6 +50,16 @@ namespace NightmareToDream
         const float Pad = 0.035f, LabelGap = 0.012f;
 
         /// <summary>True while a message is up or waiting to be shown (status lines don't count).</summary>
+        /// <summary>An extra line for the footer (the tower sets "hold Menu to skip the tutorial"); null for none.</summary>
+        public static string SkipHint;
+        /// <summary>Shows "X next" on the cards. On only in the tower: in the dream, cards are story only (X still works).</summary>
+        public static bool ShowControls;
+
+        static bool skipPractice;
+        /// <summary>True once after X was pressed on a practice step (TowerFlow then moves on to the next step).</summary>
+        public static bool ConsumeSkip() { bool s = skipPractice; skipPractice = false; return s; }
+
+
         public static bool Busy => Instance != null && (Instance.showing || Instance.queue.Count > 0 || Instance.gap > 0f);
 
         void Awake()
@@ -79,6 +93,7 @@ namespace NightmareToDream
             label = TextStyle.Create("Label", panel, Vector3.zero, 0.03f, width - 2f * Pad, TextAlignmentOptions.Top, TextStyle.Gold, TextStyle.TitleFont, 4997, true);
             label.characterSpacing = 6f;
             body = TextStyle.Create("Text", panel, Vector3.zero, 0.042f, width - 2f * Pad, TextAlignmentOptions.Top, TextStyle.Ink, TextStyle.BodyFont, 4997, true);
+            footer = TextStyle.Create("Footer", panel, Vector3.zero, 0.024f, width - 2f * Pad, TextAlignmentOptions.Right, TextStyle.Muted, TextStyle.BodyFont, 4997, true);
 
             panel.gameObject.SetActive(false);
         }
@@ -148,13 +163,29 @@ namespace NightmareToDream
             body.fontSize = (status ? 0.036f : 0.042f) * 10f;
             body.alignment = TextAlignmentOptions.Top;
 
+            // The footer: X for next (not on practice steps), and the skip hint while there is one.
+            string foot = null;
+            if (!status)
+            {
+                string next = !ShowControls ? null : m.kind == Kind.Practice ? "<b>X</b> skip this step" : "<b>X</b> next";
+                foot = next != null && SkipHint != null ? next + "   ·   " + SkipHint : next ?? SkipHint;
+            }
+            footer.gameObject.SetActive(foot != null);
+            float footH = 0f;
+            if (foot != null)
+            {
+                footer.text = foot;
+                footer.ForceMeshUpdate();
+                footH = footer.GetPreferredValues(foot, width - 2f * Pad, 1f).y;
+            }
+
             // Measure, then lay out from the top: label, gap, text.
             float labelH = 0f;
             if (hasLabel) { label.ForceMeshUpdate(); labelH = label.GetPreferredValues(label.text, inner, 1f).y; }
             body.ForceMeshUpdate();
             Vector2 bodySize = body.GetPreferredValues(body.text, inner, 1f);
             float bodyH = bodySize.y;
-            float contentH = labelH + (hasLabel ? LabelGap : 0f) + bodyH;
+            float contentH = labelH + (hasLabel ? LabelGap : 0f) + bodyH + (foot != null ? LabelGap + footH : 0f);
             cardW = status ? Mathf.Min(width, bodySize.x + 2f * Pad + 0.02f) : width;
             cardH = contentH + 2f * Pad;
 
@@ -163,6 +194,11 @@ namespace NightmareToDream
             label.transform.localPosition = new Vector3(0f, top - labelH / 2f, -0.002f);
             body.rectTransform.sizeDelta = new Vector2(status ? cardW - 2f * Pad : inner, Mathf.Max(0.01f, bodyH));
             body.transform.localPosition = new Vector3(0f, top - labelH - (hasLabel ? LabelGap : 0f) - bodyH / 2f, -0.002f);
+            if (foot != null)
+            {
+                footer.rectTransform.sizeDelta = new Vector2(inner, Mathf.Max(0.01f, footH));
+                footer.transform.localPosition = new Vector3(0f, -cardH / 2f + Pad + footH / 2f, -0.002f);
+            }
 
             // Story lines and status pills are quieter: a silver-lilac glow, no corner stars.
             card.sharedMesh = TextStyle.MagicCard(cardW, cardH, status ? new Color(0.75f, 0.72f, 0.95f) : tint);
@@ -182,6 +218,7 @@ namespace NightmareToDream
             cardMat.color = new Color(1f, 1f, 1f, e);
             body.alpha = e;
             label.alpha = e;
+            footer.alpha = e * 0.85f;
             float t = Time.time;
             for (int i = 0; i < 4; i++)
             {
@@ -193,6 +230,10 @@ namespace NightmareToDream
 
         void Update()
         {
+            var rig = PlayerRig.Instance;
+            bool next = rig != null && rig.NextPressedThisFrame;
+            if (next) Pacing.LastNext = Time.time;   // every story wait listens for it (Pacing)
+
             // A badge medallion is in front of the player: step aside and wait (the message keeps its time).
             if (Badges.OnScreen)
             {
@@ -207,9 +248,10 @@ namespace NightmareToDream
                 if (showing && statusRemaining <= 0f) Display(current);
             }
 
-            // A status line sits on top; the message underneath waits for it.
+            // A status line sits on top; the message underneath waits for it. X dismisses it.
             if (statusRemaining > 0f)
             {
+                if (next) statusRemaining = 0f;
                 statusRemaining -= Time.deltaTime;
                 if (statusRemaining <= 0f && showing) Display(current);
                 panel.gameObject.SetActive(true);
@@ -219,10 +261,16 @@ namespace NightmareToDream
 
             if (showing)
             {
+                // X: on to the next, at any moment. On a practice step it skips the step.
+                if (next)
+                {
+                    if (current.kind == Kind.Practice) skipPractice = true;
+                    remaining = 0f;
+                }
                 remaining -= Time.deltaTime;
                 if (remaining <= 0f) { showing = false; gap = Pacing.GapBetweenMessages; }
             }
-            else if (gap > 0f) gap -= Time.deltaTime;
+            else if (gap > 0f) gap = Pacing.NextRecently ? 0f : gap - Time.deltaTime;   // after X, no gap
 
             if (!showing && gap <= 0f && queue.Count > 0)
             {

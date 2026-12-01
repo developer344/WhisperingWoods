@@ -28,7 +28,7 @@ namespace NightmareToDream
         Renderer ringRenderer;
         Renderer[] eyeRenderers, steps;
         Renderer treeRenderer, ringFill;
-        float rustleTimer, pipTimer = 6f, tickTimer, moteTimer, aimTimer, blinkTimer;
+        float rustleTimer, tickTimer, moteTimer, aimTimer, blinkTimer;
         bool aimed, treeTinted;
         static readonly Color Gold = new Color(1f, 0.82f, 0.4f), Frost = new Color(0.6f, 0.85f, 1f);
 
@@ -126,11 +126,6 @@ namespace NightmareToDream
 
             bool callIt = step == WoodsFlow.Step.FaceFear && !flow.ShadowCalled && flow.CourageRevealed;
             Eyes(callIt, rig, dt);
-            if ((callIt || (callFriends && step == WoodsFlow.Step.CallFriends)) && Pip.Instance != null)
-            {
-                pipTimer -= dt;
-                if (pipTimer <= 0f) { pipTimer = 14f; Pip.Instance.DemonstrateWhistle(); }
-            }
 
             Tree(flow.TreeOpen || flow.TryingTree, rig, dt);
             Ring(flow.LakeOpen);

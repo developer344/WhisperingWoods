@@ -79,7 +79,7 @@ namespace NightmareToDream
         public float DanceLevel { get; private set; }
         public bool IsDancing => debugDance || DanceLevel > danceThreshold;
 
-        InputAction leftGrip, rightGrip, leftTrigger, rightTrigger, primary, secondary, rightStick;
+        InputAction leftGrip, rightGrip, leftTrigger, rightTrigger, primary, secondary, rightStick, next, menu;
 
         Vector3 prevLeft, prevRight, prevHeadLocal, prevHeadWorld, leftVel, rightVel;
         float handAtMouthTime, heightSampleTime, lastHeadHeight;
@@ -126,6 +126,10 @@ namespace NightmareToDream
             rightTrigger = Button("ntd-right-trigger", "<XRController>{RightHand}/{TriggerButton}");
             primary = Button("ntd-primary", "<XRController>{LeftHand}/{PrimaryButton}", "<XRController>{RightHand}/{PrimaryButton}");
             secondary = Button("ntd-secondary", "<XRController>{LeftHand}/{SecondaryButton}", "<XRController>{RightHand}/{SecondaryButton}");
+            // X (left thumb): "next" on a message. Only A jumps (XRI's jump is bound to the right hand).
+            next = Button("ntd-next", "<XRController>{LeftHand}/{PrimaryButton}");
+            // The left Menu button (the right one belongs to the system): held, it skips the tutorial.
+            menu = Button("ntd-menu", "<XRController>{LeftHand}/{MenuButton}", "<XRController>{LeftHand}/menu");
             rightStick = new InputAction("ntd-right-stick", InputActionType.Value, "<XRController>{RightHand}/{Primary2DAxis}");
             rightStick.Enable();
 
@@ -136,6 +140,10 @@ namespace NightmareToDream
             // No distance grab anywhere (the rig's default has it on): you grab only what your hand reaches.
             foreach (var g in FindObjectsByType<UnityEngine.XR.Interaction.Toolkit.Interactors.NearFarInteractor>(FindObjectsInactive.Include))
                 g.enableFarCasting = false;
+            // Picking flowers with either hand (grip near a flower).
+            if (GetComponent<FlowerPicker>() == null) gameObject.AddComponent<FlowerPicker>();
+            // The hidden audio check (both thumbsticks clicked together).
+            if (GetComponent<AudioCheck>() == null) gameObject.AddComponent<AudioCheck>();
             // Draws small things and lights only nearby, and nothing beyond the fog.
             if (GetComponent<RenderDistance>() == null) gameObject.AddComponent<RenderDistance>();
 
@@ -147,7 +155,7 @@ namespace NightmareToDream
 
         void OnDestroy()
         {
-            foreach (var a in new[] { leftGrip, rightGrip, leftTrigger, rightTrigger, primary, secondary, rightStick })
+            foreach (var a in new[] { leftGrip, rightGrip, leftTrigger, rightTrigger, primary, secondary, rightStick, next, menu })
                 a?.Dispose();
             if (micClip != null) Microphone.End(null);
             if (Instance == this) Instance = null;
@@ -231,6 +239,10 @@ namespace NightmareToDream
         /// <summary>The right thumbstick (x: turn, y forward: teleport aim).</summary>
         public Vector2 RightStick => rightStick != null ? rightStick.ReadValue<Vector2>() : Vector2.zero;
         /// <summary>B or Y: ask Pip for a hint.</summary>
+        /// <summary>X: skip to the next message.</summary>
+        public bool NextPressedThisFrame => next.WasPressedThisFrame() || DebugKey(Key.N);
+        /// <summary>The left Menu button is held (Tab in the editor).</summary>
+        public bool MenuHeld => menu.IsPressed() || DebugHeld(Key.Tab);
         public bool HintPressedThisFrame => secondary.WasPressedThisFrame() || DebugKey(Key.H);
 
         public static bool DebugKey(Key key)
@@ -238,6 +250,17 @@ namespace NightmareToDream
 #if UNITY_EDITOR
             var kb = Keyboard.current;
             return kb != null && kb[key].wasPressedThisFrame;
+#else
+            return false;
+#endif
+        }
+
+        /// <summary>A keyboard key held down, in the editor only.</summary>
+        public static bool DebugHeld(Key key)
+        {
+#if UNITY_EDITOR
+            var kb = Keyboard.current;
+            return kb != null && kb[key].isPressed;
 #else
             return false;
 #endif

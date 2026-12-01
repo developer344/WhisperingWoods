@@ -7,11 +7,63 @@ namespace NightmareToDream
     /// <summary>
     /// Placeholder sounds generated in code, so the game has audio before any
     /// sound files exist. Replace any of these with real AudioClips later.
+    ///
+    /// Recovery: when the audio output changes (on Quest this can happen when the microphone starts
+    /// for the whistle), Unity stops every playing sound and can lose the samples of clips made with
+    /// AudioClip.Create, which left the game silent. On that event the samples are written back into
+    /// every clip and every sound that should be playing (KeepPlaying) is started again.
     /// </summary>
     public static class ProceduralAudio
     {
         const int Rate = 22050;
         static readonly Dictionary<string, AudioClip> cache = new Dictionary<string, AudioClip>();
+        static readonly Dictionary<string, float[]> samples = new Dictionary<string, float[]>();
+        static readonly HashSet<AudioSource> keepPlaying = new HashSet<AudioSource>();
+
+        static ProceduralAudio()
+        {
+            AudioSettings.OnAudioConfigurationChanged += Recover;
+        }
+
+        /// <summary>This source should be playing (a loop or music): it is restarted after an audio reset.</summary>
+        public static void KeepPlaying(AudioSource s) { if (s != null) keepPlaying.Add(s); }
+
+        /// <summary>This source was stopped on purpose: don't restart it after an audio reset.</summary>
+        public static void LetStop(AudioSource s) { if (s != null) keepPlaying.Remove(s); }
+
+        /// <summary>How many times the audio output changed during this run, and when it last did (for AudioCheck).</summary>
+        public static int ConfigChanges { get; private set; }
+        public static float LastConfigChange { get; private set; }
+
+        /// <summary>Restores every generated sound and restarts what should be playing (AudioCheck's restart).</summary>
+        public static void RecoverNow() => Restore(false);
+
+        static void Recover(bool deviceWasChanged)
+        {
+            ConfigChanges++;
+            LastConfigChange = Time.realtimeSinceStartup;
+            Restore(deviceWasChanged);
+        }
+
+        static void Restore(bool deviceWasChanged)
+        {
+            int clips = 0, sources = 0;
+            var gone = new List<string>();
+            foreach (var kv in cache)
+            {
+                if (kv.Value == null) { gone.Add(kv.Key); continue; }
+                if (samples.TryGetValue(kv.Key, out var d)) { kv.Value.SetData(d, 0); clips++; }
+            }
+            foreach (var k in gone) { cache.Remove(k); samples.Remove(k); }
+            keepPlaying.RemoveWhere(s => s == null);
+            foreach (var s in keepPlaying)
+            {
+                if (!s.isActiveAndEnabled || s.clip == null || s.isPlaying) continue;
+                s.Play();
+                sources++;
+            }
+            Debug.Log($"[NTD] Audio output changed (device changed: {deviceWasChanged}, output {AudioSettings.outputSampleRate} Hz): restored {clips} sounds, restarted {sources}.");
+        }
         static readonly System.Random rng = new System.Random(7);
 
         static float Noise() => (float)(rng.NextDouble() * 2.0 - 1.0);
@@ -34,6 +86,7 @@ namespace NightmareToDream
             var clip = AudioClip.Create(name, n, 1, Rate, false);
             clip.SetData(outData, 0);
             cache[name] = clip;
+            samples[name] = outData;   // kept, to write back after an audio reset
             return clip;
         }
 

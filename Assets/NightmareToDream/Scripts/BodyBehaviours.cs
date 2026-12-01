@@ -90,7 +90,7 @@ namespace NightmareToDream
                 if (dancing && !toldDance && !dream)
                 {
                     toldDance = true;
-                    PromptUI.Show("Careful! In the nightmare, dancing wakes the trees. Their branches reach for you…", 4f);
+                    PromptUI.Show("The trees stir at your dancing… their branches reach for you.", 4f);
                 }
             }
             Swayer.Dancing = dancing && dream;

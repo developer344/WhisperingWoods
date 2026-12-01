@@ -6,13 +6,24 @@ namespace NightmareToDream
     /// <summary>
     /// The music box in the Moon Clearing. The same box, heard by two different selves:
     /// VS1: from beyond the fallen tree, thin, off-key and stuttering. Dancing makes it worse.
-    /// VS2: a warm, complete waltz. When it ends after the dance, the Wand Ceremony begins.
+    /// VS2: when the nightmare lifts, the box falls silent. Where the ballerina used to stand there is a
+    /// little flower holder, softly glowing: bring it a flower picked in the dream (PickFlower) and the
+    /// flower is taken in, spins on the holder like a ballerina, and the warm waltz begins. The dance
+    /// only counts while it plays. When it ends after the dance, the Wand Ceremony begins.
     /// </summary>
     public class MusicBox : MonoBehaviour
     {
         public static MusicBox Instance { get; private set; }
 
         public Transform lid, crank, dancer;
+        [Tooltip("Where a flower stands and spins (on the turning platform, where the ballerina was).")]
+        public Transform flowerHolder;
+        [Tooltip("A soft ring around the holder that glows while the box waits for a flower.")]
+        public Renderer slotGlow;
+        [Tooltip("How close (metres) a flower's blossom must come to the holder to be taken in.")]
+        public float takeDistance = 0.16f;
+        [Tooltip("The flower's size on the holder, so it stands like the little ballerina.")]
+        public float flowerScale = 0.5f;
         [Tooltip("Positive = the lid swings up and back, showing the velvet and the mirror.")]
         public float lidOpenAngle = 105f;
 
@@ -27,6 +38,15 @@ namespace NightmareToDream
 
         public bool Finished { get; private set; }
         public bool Audible => source != null && source.isPlaying;
+        /// <summary>A flower stands in the holder (the dream's music is on).</summary>
+        public bool HasFlower { get; private set; }
+        /// <summary>Playing right now (and not fading out at the end).</summary>
+        public static bool Playing => Instance != null && Instance.source != null && Instance.source.isPlaying && !Instance.ending;
+        /// <summary>In the dream, silent and waiting for a flower.</summary>
+        public static bool WaitingForFlower => Instance != null && !Instance.HasFlower && !Instance.Finished && WorldState.Current == World.Dream;
+
+        Coroutine silencing;
+        PickFlower flower;
 
         AudioSource source;
         AudioClip boxClip, dreamClip;
@@ -35,6 +55,78 @@ namespace NightmareToDream
         bool ending;
 
         void Awake() => Instance = this;
+
+        void OnEnable() => WorldState.Changed += OnWorldChanged;
+        void OnDisable() => WorldState.Changed -= OnWorldChanged;
+
+        /// <summary>The nightmare lifts: the broken tune fades away and the box waits for a flower.</summary>
+        void OnWorldChanged(World w)
+        {
+            if (w != World.Dream || HasFlower || source == null) return;
+            silencing = StartCoroutine(FallSilent());
+        }
+
+        IEnumerator FallSilent()
+        {
+            float v = source.volume;
+            for (float t = 0; t < 1.5f && source.isPlaying; t += Time.deltaTime)
+            {
+                source.volume = v * (1f - t / 1.5f);
+                yield return null;
+            }
+            ProceduralAudio.LetStop(source);
+            source.Stop();
+            source.pitch = 1f;
+            silencing = null;
+        }
+
+        /// <summary>A flower is brought to the holder: it is taken in, and the waltz begins.</summary>
+        void TakeFlower(PickFlower f)
+        {
+            if (silencing != null) { StopCoroutine(silencing); silencing = null; }
+            HasFlower = true;
+            flower = f;
+            f.PlaceIn(flowerHolder != null ? flowerHolder : dancer, flowerScale);
+            var at = flowerHolder != null ? flowerHolder.position : transform.position + Vector3.up * 0.3f;
+            Fx.Burst(at, new Color(1f, 0.85f, 0.95f), 40, 0.8f, 0.02f, 1.2f);
+            Fx.PlayAt(ProceduralAudio.Bloom, at, 0.6f, 0.5f, 1f);
+            PlayerRig.Haptic(0, 0.3f, 0.1f);
+            if (slotGlow != null) slotGlow.enabled = false;
+            source.clip = dreamClip;
+            source.time = 0f;
+            source.pitch = 1f;
+            source.volume = 0.15f;
+            source.spatialBlend = 0.6f;
+            source.Play();
+            ProceduralAudio.KeepPlaying(source);
+        }
+
+        /// <summary>While the box waits in the dream: the holder glows softly, and a flower brought close is taken in.</summary>
+        void WaitForFlower()
+        {
+            bool waiting = WaitingForFlower && source != null && !source.isPlaying;
+            if (slotGlow != null)
+            {
+                slotGlow.enabled = waiting;
+                if (waiting)
+                {
+                    float p = 0.5f + 0.5f * Mathf.Sin(Time.time * 2.5f);
+                    var c = new Color(1f, 0.8f, 0.9f);
+                    Mat.Tint(slotGlow, c, c * (0.6f + 1.4f * p));
+                }
+            }
+            if (!waiting) return;
+            var holder = flowerHolder != null ? flowerHolder.position : transform.position + Vector3.up * 0.3f;
+            foreach (var f in PickFlower.All)
+            {
+                if (f == null || f.InBox) continue;
+                if (Vector3.Distance(f.BlossomPosition, holder) < takeDistance || Vector3.Distance(f.transform.position, holder) < takeDistance)
+                {
+                    TakeFlower(f);
+                    break;
+                }
+            }
+        }
 
         void OnDestroy()
         {
@@ -63,6 +155,7 @@ namespace NightmareToDream
         {
             if (Finished || source.isPlaying) return;
             source.Play();
+            ProceduralAudio.KeepPlaying(source);
         }
 
         public void End()
@@ -80,6 +173,7 @@ namespace NightmareToDream
                 source.pitch = Mathf.Lerp(1f, 0.92f, t / 3f);
                 yield return null;
             }
+            ProceduralAudio.LetStop(source);
             source.Stop();
             Finished = true;
             foreach (var n in notes) if (n.t != null) Destroy(n.t.gameObject);
@@ -88,6 +182,7 @@ namespace NightmareToDream
 
         void Update()
         {
+            WaitForFlower();
             if (!source.isPlaying || ending) return;
             bool dream = WorldState.Current == World.Dream;
             var rig = PlayerRig.Instance;
@@ -106,6 +201,9 @@ namespace NightmareToDream
                 source.volume = Mathf.MoveTowards(source.volume, 0.6f, Time.deltaTime * 0.4f);
                 if (crank != null) crank.Rotate(0, 0, -90f * Time.deltaTime, Space.Self);
                 if (dancer != null) dancer.Rotate(0, 120f * Time.deltaTime, 0, Space.Self);
+                // The flower dances like the ballerina did: turning with the platform, rising on the beat.
+                if (flowerHolder != null && HasFlower)
+                    flowerHolder.localPosition = new Vector3(0f, 0.008f + 0.006f * Mathf.Abs(Mathf.Sin(source.time / BeatSeconds * Mathf.PI)), 0f);
                 int beat = (int)(source.time / BeatSeconds);
                 if (beat != lastBeat) { lastBeat = beat; Beat?.Invoke(beat % 3); }
                 return;

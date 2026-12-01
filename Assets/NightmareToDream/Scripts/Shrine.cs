@@ -68,7 +68,7 @@ namespace NightmareToDream
             else if (emptyCooldown <= 0f)
             {
                 emptyCooldown = 6f;
-                PromptUI.Status(Placed == 0 ? "No rune on your wand yet" : "The next rune is still out in the woods", 2.5f);
+                PromptUI.Status(Placed == 0 ? "The empty slots wait…" : "The next rune is still somewhere in the woods…", 2.5f);
             }
         }
 

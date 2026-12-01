@@ -19,6 +19,8 @@ namespace NightmareToDream
         public const string UICard = "UICard";
         /// <summary>Self-lit, and always in front of the world (the little spirit guide), so walls never cut into it.</summary>
         public const string GlowOnTop = "GlowOnTop";
+        /// <summary>Clear glass (the jar, the hourglass): see-through in the middle, bright at the edges.</summary>
+        public const string Glass = "Glass";
         public const string Bark = "Bark", Wood = "Wood", Planks = "Planks", Stone = "Stone", Masonry = "Masonry",
             Ground = "Ground", Foliage = "Foliage", Grass = "Grass", Plaster = "Plaster", Fabric = "Fabric",
             Metal = "Metal", Roof = "Roof", Water = "Water", Fur = "Fur", Feathers = "Feathers", CarvedStone = "CarvedStone";
@@ -34,7 +36,7 @@ namespace NightmareToDream
             if (m == null)
             {
                 var shader = Shader.Find(name == Transparent ? "Sprites/Default" : name == Overlay ? "NTD/Overlay" : name == HandMask ? "NTD/HandMask"
-                    : name == ControllerMasked ? "NTD/ControllerMasked" : name == TextOnTop ? "TextMeshPro/Mobile/Distance Field Overlay" : name == UICard ? "NTD/UICard" : name == GlowOnTop ? "NTD/GlowOnTop"
+                    : name == ControllerMasked ? "NTD/ControllerMasked" : name == TextOnTop ? "TextMeshPro/Mobile/Distance Field Overlay" : name == UICard ? "NTD/UICard" : name == GlowOnTop ? "NTD/GlowOnTop" : name == Glass ? "NTD/Glass"
                     : name == Lit || name == Glow ? "Standard" : "NTD/Surface");
                 if (shader == null) shader = Shader.Find("Standard");
                 m = new Material(shader) { name = name };

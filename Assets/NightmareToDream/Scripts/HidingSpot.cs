@@ -6,7 +6,7 @@ namespace NightmareToDream
     /// <summary>
     /// A bush the player can walk into and crouch in to hide in the nightmare. It no longer rustles when
     /// you walk by (play-testers expected a creature to jump out); when it's time to hide, the nearest
-    /// bush glows instead (Beckon). Only the dream's bushes, where the animal friends hide, rustle.
+    /// bush glows and bounces softly, like a cushion inviting you in (Beckon). Only the dream's bushes, where the animal friends hide, rustle.
     /// </summary>
     public class HidingSpot : MonoBehaviour
     {
@@ -33,7 +33,8 @@ namespace NightmareToDream
 
         /// <summary>
         /// The nightmare's "hide in here": the bush glows with soft moonlight and pale motes drift up from
-        /// it. It doesn't move or rustle, so nobody expects a creature to jump out of it.
+        /// it, and it gives a slow, soft double bounce every second and a half (squash and stretch from the
+    /// ground, no sound, no shaking), so it reads as "come in here", not as a creature inside.
         /// </summary>
         public void Beckon(float seconds = 4f)
         {
@@ -86,6 +87,13 @@ namespace NightmareToDream
                     beckonLight.transform.position = transform.position + Vector3.up * 0.9f;
                     beckonLight.intensity = 1.8f * breathe * fade;
                     beckonLight.enabled = beckon > 0f;
+                    if (rustle <= 0f)
+                    {
+                        // Two soft bounces, then a rest: up to 7% taller and a little narrower.
+                        float k = (Time.time % 1.5f) / 0.6f;
+                        float b = k < 1f ? Mathf.Abs(Mathf.Sin(k * Mathf.PI * 2f)) * (1f - 0.5f * k) * fade : 0f;
+                        transform.localScale = new Vector3(1f - 0.025f * b, 1f + 0.07f * b, 1f - 0.025f * b);
+                    }
                     moteTimer -= Time.deltaTime;
                     if (moteTimer <= 0f && beckon > 0.6f)
                     {
@@ -94,6 +102,7 @@ namespace NightmareToDream
                     }
                 }
                 if (beckon <= 0f && beckoning == this) { beckoning = null; beckonLight.enabled = false; }
+                if (beckon <= 0f && rustle <= 0f) transform.localScale = Vector3.one;
             }
         }
     }

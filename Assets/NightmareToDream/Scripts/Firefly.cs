@@ -24,7 +24,7 @@ namespace NightmareToDream
 
         enum State { Wander, Held, ToTip, ToPalm, InPalm }
         State state = State.Wander;
-        Vector3 home, target;
+        Vector3 home, target, bob;   // bob: the little up-and-down offset applied on top of the wander path
         Transform hand;
         Renderer rend;
         Light lightSource;
@@ -93,9 +93,13 @@ namespace NightmareToDream
             Vector3 goal = target;
             if (catchable && wand != null && wand.IsHeld && !wand.IsLit && Vector3.Distance(transform.position, wand.tip.position) < 1.6f)
                 goal = wand.tip.position + new Vector3(Mathf.Sin(Time.time * 5f + seed), Mathf.Cos(Time.time * 4f + seed), Mathf.Sin(Time.time * 3f)) * 0.05f;
-            transform.position = Vector3.MoveTowards(transform.position, goal, speed * Time.deltaTime)
-                                 + Vector3.up * Mathf.Sin(Time.time * 3f + seed) * 0.002f;
-            if ((transform.position - target).sqrMagnitude < 0.01f) PickTarget();
+            // The bob is an offset, not a step: added every frame it used to pile up into a drift of
+            // several centimetres (enough to carry the jar's glowfly up into the lid).
+            Vector3 path = transform.position - bob;
+            path = Vector3.MoveTowards(path, goal, speed * Time.deltaTime);
+            bob = Vector3.up * Mathf.Sin(Time.time * 3f + seed) * Mathf.Min(0.02f, wanderRadius * 0.4f);
+            transform.position = path + bob;
+            if ((path - target).sqrMagnitude < Mathf.Min(0.01f, wanderRadius * wanderRadius * 0.25f)) PickTarget();
             if (!catchable || rig == null) return;
 
             // The wand tip touches it directly.

@@ -34,7 +34,7 @@ namespace NightmareToDream
         public float Progress => IsSpring ? 1f : Mathf.Clamp01(stillTime / Mathf.Max(0.1f, meditateSeconds));
 
         float stillTime;
-        bool promptedBreathe;
+
         AudioSource calm;
 
         void Awake() => Instance = this;
@@ -70,7 +70,6 @@ namespace NightmareToDream
             if (calm != null) calm.volume = Mathf.MoveTowards(calm.volume, meditating ? 0.12f + 0.25f * Progress : 0f, Time.deltaTime * 0.15f);
             if (WorldState.Current != World.Dream || !PlayerAtShore) { stillTime = 0f; return; }
             if (!rig.IsCrouching) { stillTime = 0f; return; }
-            if (!promptedBreathe) { promptedBreathe = true; PromptUI.Show("Be still. Breathe in… and out…", 4f); }
             stillTime = rig.HeadSpeed < stillSpeed ? stillTime + Time.deltaTime : Mathf.Max(0f, stillTime - Time.deltaTime);
             if (stillTime >= meditateSeconds) StartCoroutine(Spring());
         }

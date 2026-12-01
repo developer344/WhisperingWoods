@@ -181,10 +181,11 @@ namespace NightmareToDream
             Vector3 spot = clearingSpot.position; spot.y = 0;
             if (!Emerged)
             {
-                if (rig.IsDancing && Vector3.Distance(player, spot) < 14f) StartCoroutine(Emerge());
+                // It comes out only for a dance to the music box's waltz.
+                if (rig.IsDancing && MusicBox.Playing && Vector3.Distance(player, spot) < 14f) StartCoroutine(Emerge());
                 return;
             }
-            Dancing = rig.IsDancing && Vector3.Distance(player, new Vector3(transform.position.x, 0, transform.position.z)) < 14f;
+            Dancing = rig.IsDancing && MusicBox.Playing && Vector3.Distance(player, new Vector3(transform.position.x, 0, transform.position.z)) < 14f;
             if (Dancing)
             {
                 // Prance in a circle around the player.

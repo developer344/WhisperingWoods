@@ -35,10 +35,14 @@ namespace NightmareToDream
         public GameObject touchPlusLeft, touchPlusRight;
         [Tooltip("Quest 2 controllers.")]
         public GameObject quest2Left, quest2Right;
-        [Tooltip("Moves the Meta controller models (made for the Oculus controller pose) onto the OpenXR grip pose (right hand; mirrored for the left).")]
-        public Vector3 controllerOffset = new Vector3(0f, -0.008f, -0.05f);
-        [Tooltip("Rotation of the Meta controller models relative to the grip pose, in degrees (right hand; mirrored for the left).")]
-        public Vector3 controllerTilt = new Vector3(10f, 0f, 0f);
+        // The Meta controller models are made for Meta's legacy controller pose; the rig tracks the OpenXR
+        // grip pose. Meta's own SDK converts between the two with a fixed offset (OVRRuntimeController: the
+        // grip pose sits at (0, -0.03, -0.04) from the legacy pose, turned -60 degrees about X). These are
+        // its inverse: where the legacy pose, and so the model, sits relative to the grip pose.
+        [Tooltip("Moves the Meta controller models (made for Meta's legacy controller pose) onto the OpenXR grip pose (right hand; mirrored for the left). Meta's own conversion: (0, -0.0196, 0.046).")]
+        public Vector3 controllerOffset = new Vector3(0f, -0.0196f, 0.046f);
+        [Tooltip("Rotation of the Meta controller models relative to the grip pose, in degrees (right hand; mirrored for the left). Meta's own conversion: 60 about X.")]
+        public Vector3 controllerTilt = new Vector3(60f, 0f, 0f);
 
         [Header("Fit")]
         [Tooltip("Wrist position relative to the controller (right hand; mirrored for the left). Tune on the headset if the hand sits off.")]
@@ -141,6 +145,11 @@ namespace NightmareToDream
         void LateUpdate()
         {
             UpdateControllerType();
+#if UNITY_EDITOR
+            // Tuning with Quest Link: Controller Offset / Tilt changed in the Inspector during Play apply at once.
+            ApplyControllerPose(leftController, -1f);
+            ApplyControllerPose(rightController, 1f);
+#endif
             foreach (var r in handRenderers) r.enabled = showHands;
             foreach (var r in bodyRenderers) r.enabled = showBody;
             PoseFingers(left);
@@ -217,14 +226,20 @@ namespace NightmareToDream
             FitHands();
         }
 
+        void ApplyControllerPose(Transform holder, float s)
+        {
+            if (holder == null) return;
+            holder.localPosition = Vector3.Scale(controllerOffset, new Vector3(s, 1, 1));
+            holder.localRotation = Quaternion.Euler(controllerTilt.x, controllerTilt.y * s, controllerTilt.z * s);
+        }
+
         Transform PlaceControllerModel(GameObject prefab, Transform controller, float s, out ControllerShape shape)
         {
             shape = null;
             if (prefab == null || controller == null) return null;
             var holder = new GameObject("Quest Controller").transform;
             holder.SetParent(controller, false);
-            holder.localPosition = Vector3.Scale(controllerOffset, new Vector3(s, 1, 1));
-            holder.localRotation = Quaternion.Euler(controllerTilt.x, controllerTilt.y * s, controllerTilt.z * s);
+            ApplyControllerPose(holder, s);
             var model = Instantiate(prefab, holder, false);
             model.name = prefab.name;
             foreach (var c in model.GetComponentsInChildren<Collider>()) Destroy(c);

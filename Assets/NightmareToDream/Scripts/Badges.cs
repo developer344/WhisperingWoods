@@ -5,9 +5,10 @@ using UnityEngine;
 namespace NightmareToDream
 {
     /// <summary>
-    /// A badge for every task. Badges.Award shows a big glowing medallion in front of the player with
-    /// "BADGE EARNED", a fanfare and a buzz in both hands; then the medallion shrinks and flies to the
-    /// left wrist, where all earned badges sit in a row (look at your left wrist to see them).
+    /// A badge for every task. Most badges are quiet: the medallion pops into its place on the left wrist
+    /// with a chime, a sparkle and a buzz in the left hand, without a pop-up (play-testers found too many).
+    /// A big badge (the last one) is shown in front of the player first, with "BADGE EARNED" and a
+    /// fanfare, then flies to the wrist. All earned badges sit in a row there (look at your left wrist).
     /// </summary>
     public class Badges : MonoBehaviour
     {
@@ -15,7 +16,7 @@ namespace NightmareToDream
 
         static Badges instance;
         readonly List<Transform> wristBadges = new List<Transform>();
-        readonly Queue<(string title, string line, Color color, int number)> queue = new Queue<(string, string, Color, int)>();
+        readonly Queue<(string title, string line, Color color, int number, bool big)> queue = new Queue<(string, string, Color, int, bool)>();
         bool showing;
         Font font;
 
@@ -43,14 +44,14 @@ namespace NightmareToDream
         }
 
         /// <summary>Award a badge. title = the badge's name; line = what it was for.</summary>
-        public static void Award(string title, string line, Color color)
+        public static void Award(string title, string line, Color color, bool big = false)
         {
             // Create the badge system first: its Awake clears the list for the new scene, so adding the
             // title before that would lose it (the count then showed one too few).
             var badges = Instance;
             if (Earned.Contains(title)) return;
             Earned.Add(title);
-            badges.queue.Enqueue((title, line, color, Earned.Count));
+            badges.queue.Enqueue((title, line, color, Earned.Count, big));
         }
 
         void Update()
@@ -135,11 +136,36 @@ namespace NightmareToDream
             return tm;
         }
 
-        IEnumerator Show((string title, string line, Color color, int number) b)
+        /// <summary>A quiet badge: it pops into its place on the wrist, no pop-up in front of you.</summary>
+        IEnumerator Quiet(Color color, PlayerRig rig)
+        {
+            var wrist = WristAnchor(rig);
+            int slot = wristBadges.Count;
+            var badge = MakeBadge(color, wrist);
+            badge.localPosition = SlotPosition(slot);
+            badge.localRotation = SlotRotation;
+            badge.localScale = Vector3.zero;
+            wristBadges.Add(badge);
+            Fx.Play2D(ProceduralAudio.Chime, 0.45f, 1.26f);
+            PlayerRig.Haptic(-1, 0.35f, 0.08f);
+            for (float t = 0; t < 0.45f; t += Time.deltaTime)
+            {
+                float k = Mathf.SmoothStep(0f, 1f, t / 0.45f);
+                badge.localScale = Vector3.one * 0.16f * (k + 0.35f * Mathf.Sin(k * Mathf.PI));
+                yield return null;
+            }
+            badge.localScale = Vector3.one * 0.16f;
+            Fx.Burst(badge.position, color, 15, 0.4f, 0.01f, 0.6f);
+            Fx.Play2D(ProceduralAudio.Chime, 0.35f, 1.5f);
+            yield return new WaitForSeconds(0.4f);
+        }
+
+        IEnumerator Show((string title, string line, Color color, int number, bool big) b)
         {
             showing = true;
             var rig = PlayerRig.Instance;
             if (rig == null) { showing = false; yield break; }
+            if (!b.big) { yield return Quiet(b.color, rig); showing = false; yield break; }
             onScreen = true;
 
             var holder = new GameObject("Badge Popup").transform;
@@ -151,13 +177,12 @@ namespace NightmareToDream
 
             var badge = MakeBadge(b.color, holder);
             badge.localScale = Vector3.zero;
-            var header = Label(holder, "Badge earned", 0.045f, TextStyle.Gold, new Vector3(0, 0.17f, 0), TextStyle.TitleFont);
-            var title = Label(holder, b.title, 0.04f, TextStyle.Ink, new Vector3(0, -0.15f, 0), TextStyle.BoldFont);
-            var line = Label(holder, b.line, 0.026f, TextStyle.Muted, new Vector3(0, -0.205f, 0));
-            int count = b.number;   // this badge's number, even if more are waiting
-            var tally = Label(holder, count == 1 ? "1 badge on your wrist" : $"{count} badges on your wrist", 0.022f, TextStyle.Gold, new Vector3(0, -0.26f, 0));
-            foreach (var tm in new[] { header, title, line, tally }) tm.transform.localRotation = Quaternion.identity;
+            // Story only (it appears in the dream): the name, in storybook capitals, and one line of story.
+            var title = Label(holder, b.title, 0.045f, TextStyle.Gold, new Vector3(0, 0.17f, 0), TextStyle.TitleFont);
+            var line = Label(holder, b.line, 0.028f, TextStyle.Ink, new Vector3(0, -0.16f, 0));
+            foreach (var tm in new[] { title, line }) tm.transform.localRotation = Quaternion.identity;
 
+            float shownAt = Time.time;
             // Fanfare: three rising chimes, a buzz in both hands, sparkles.
             Fx.Play2D(ProceduralAudio.Chime, 0.6f, 1f);
             PlayerRig.Haptic(0, 0.5f, 0.15f);
@@ -175,6 +200,7 @@ namespace NightmareToDream
             // Hold, slowly turning, following the view gently.
             for (float t = 0; t < 4.5f; t += Time.deltaTime)
             {
+                if (Pacing.LastNext > shownAt) break;   // X (any time since it appeared): straight on to the wrist
                 badge.localRotation = Quaternion.Euler(0, Mathf.Sin(t * 2f) * 25f, 0);
                 Vector3 f = rig.Head.forward; f.y = 0;
                 if (f.sqrMagnitude > 0.01f)
@@ -189,16 +215,17 @@ namespace NightmareToDream
 
             // Fly to the left wrist and join the row there.
             onScreen = false;
-            Destroy(header.gameObject); Destroy(title.gameObject); Destroy(line.gameObject); Destroy(tally.gameObject);
+            Destroy(title.gameObject); Destroy(line.gameObject);
             var wrist = WristAnchor(rig);
             Vector3 from = badge.position;
             Quaternion fromRot = badge.rotation;
             badge.SetParent(null, true);
             Destroy(holder.gameObject);
             int slot = wristBadges.Count;
-            for (float t = 0; t < 1.2f; t += Time.deltaTime)
+            float fly = Pacing.LastNext > shownAt ? 0.5f : 1.2f;   // quicker after X
+            for (float t = 0; t < fly; t += Time.deltaTime)
             {
-                float k = Mathf.SmoothStep(0f, 1f, t / 1.2f);
+                float k = Mathf.SmoothStep(0f, 1f, t / fly);
                 Vector3 to = wrist.TransformPoint(SlotPosition(slot));
                 badge.position = Vector3.Lerp(from, to, k) + Vector3.up * Mathf.Sin(k * Mathf.PI) * 0.15f;
                 badge.rotation = Quaternion.Slerp(fromRot, wrist.rotation * SlotRotation, k);

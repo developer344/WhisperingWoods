@@ -10,7 +10,8 @@ namespace NightmareToDream
     /// The tower room at the magic academy: the prologue (the onboarding) and the epilogue.
     ///
     /// Night: Pip lands on the windowsill, says who it is (the academy owl, your guide) and what tonight
-    /// is: a dream that starts as a nightmare. First the controls, each button marked on your own finger. Then every action that matters in the dream, practised here, each
+    /// is: you're so nervous about tomorrow's Wand Ceremony that your dream starts as a nightmare.
+    /// (The dream comes from the worry; it is not a test you must pass before the ceremony.) First the controls, each button marked on your own finger. Then every action that matters in the dream, practised here, each
     /// showing straight away what it does (a little glowing figure acts each one out):
     ///   touch with the wand tip  a glowfly flares            (catching, placing)
     ///   shake the wand           the wand flares             (waking light)
@@ -43,13 +44,18 @@ namespace NightmareToDream
         public float storyPace = 1.5f;
 
         bool Morning => WoodsFlow.HasWokenUp;
-        bool wandTaken, bedPrompted, sleeping, readyForBed;
-        float bedHintTimer;
+        bool wandTaken, sleeping, readyForBed;
         // The practice step on now, so the hint button can show it again.
         string practiceText, practiceCaption;
         SpiritGuide.Gesture? practiceGesture;
         AudioSource fire, wind;
         Transform bedMarker;
+        // Holding the left Menu button skips the tutorial and goes straight to sleep.
+        const float SkipHoldSeconds = 1.2f;
+        const string SkipHintText = "hold <b>Menu</b> (left) to skip the tutorial";
+        float skipHeld;
+        // Things the practice made (a glowfly, a light, music...), cleared up when the tutorial is skipped.
+        readonly System.Collections.Generic.List<Object> practiceTemp = new System.Collections.Generic.List<Object>();
 
         void Start()
         {
@@ -60,12 +66,16 @@ namespace NightmareToDream
             if (wand != null) wand.selectEntered.AddListener(OnWandTaken);
             RenderSettings.fog = false;
             if (Morning) SetupMorning(); else SetupNight();
+            PromptUI.SkipHint = Morning ? null : SkipHintText;
+            PromptUI.ShowControls = !Morning;
             if (ScreenFader.Instance != null) ScreenFader.Instance.FadeTo(0f, 2.5f, Morning ? Color.white : Color.black);
             StartCoroutine(Morning ? MorningScene() : NightScene());
         }
 
         void OnDestroy()
         {
+            PromptUI.SkipHint = null;
+            PromptUI.ShowControls = false;
             if (wand != null) wand.selectEntered.RemoveListener(OnWandTaken);
         }
 
@@ -113,14 +123,13 @@ namespace NightmareToDream
                 Pip.Instance.FlyTo(windowSill, 3.5f);
                 yield return new WaitForSeconds(4f);
             }
-            // Who Pip is, and what Pip is for, before anything else.
             // Who Pip is, then the whole story in one card. Few pop-ups: the rest is learned by doing.
             Pip.Say("Hoo-hoo! Over here, on the windowsill! I'm Pip, the academy owl, your guide tonight.", 5f);
             yield return Pacing.Quiet(0.5f);
             PromptUI.Show(PromptUI.Kind.Goal, "Nightmare to Dream",
-                "Tomorrow is your Wand Ceremony, so tonight you must light your wand in a dream.\n" +
-                "But it starts as a <b>nightmare</b>: you're slow, small, and some spells won't work. " +
-                "Break it, and the same woods become a <b>dream</b>.", 12f);
+                "Tomorrow is your Wand Ceremony, and you're so nervous you can hardly sleep.\n" +
+                "Worries turn dreams into <b>nightmares</b>: you're slow, small, and some spells won't work. " +
+                "Face your fears, and the same woods become a <b>dream</b>.", 12f);
             yield return Pacing.Quiet(0.8f);
             if (controllerTutorial)
             {
@@ -128,7 +137,8 @@ namespace NightmareToDream
                 yield return SpellPractice();
             }
             yield return HowDreamsWork();
-            Pip.Say("Now, off to bed! Walk to the glowing Zzz and press the trigger.", 5f);
+            PromptUI.SkipHint = null;
+            Pip.Say("Now, off to bed. Sweet dreams!", 4f);   // the glowing Zzz says where and how
             readyForBed = true;
             ShowBedMarker();
         }
@@ -178,14 +188,12 @@ namespace NightmareToDream
         {
             var rig = PlayerRig.Instance;
             var w = wand != null ? wand.GetComponent<Wand>() : Wand.Instance;
-            Pip.Say("Now, spells! You don't say them, you <b>do</b> them. Copy the little glowing figure!", 5f);
-            yield return Pacing.Quiet(0.5f);
-            const int n = 6;
+            const int n = 7;
 
             // 1. Touch with the wand tip: a glowfly, the same little bug you'll catch in the woods.
             var orb = MakeGlowfly(rig);
             Vector3 orbHome = orb != null ? orb.position : Vector3.zero;
-            yield return Practice($"Spell practice 1 of {n}", "A glowfly from my jar! <b>Touch</b> it with the tip of your wand.", SpiritGuide.Gesture.Touch, "Wand tip to the glowfly", 25f,
+            yield return Practice($"Spell practice 1 of {n}", "Spells are moves, not words: copy the glowing figure.\nA glowfly from my jar! <b>Touch</b> it with the tip of your wand.", SpiritGuide.Gesture.Touch, "Wand tip to the glowfly", 25f,
                 () =>
                 {
                     if (orb == null || w == null) return false;
@@ -224,22 +232,37 @@ namespace NightmareToDream
 
             // 4. Dance: flowers grow.
             var waltz = Fx.Loop(gameObject, ProceduralAudio.DreamWaltz, 0f);
-            float danced = 0f;
+            practiceTemp.Add(waltz);
+            float danced = 0f, lastDanced = -99f;
             yield return Practice($"Spell practice 4 of {n}", "<b>Dance!</b> Wave both hands to the music.", SpiritGuide.Gesture.Dance, "Wave both hands", 30f,
                 () =>
                 {
                     if (waltz != null) waltz.volume = Mathf.MoveTowards(waltz.volume, 0.35f, Time.deltaTime * 0.3f);
                     bool dancing = rig != null && rig.IsDancing;
-                    if (dancing) danced += Time.deltaTime;
-                    ProgressBar.Set("Dancing", danced / 3f, dancing);
+                    if (dancing) { danced += Time.deltaTime; lastDanced = Time.time; }
+                    // Only once they've started dancing, and for a moment after they stop.
+                    if (danced > 0f && Time.time - lastDanced < 3f) ProgressBar.Set("Dancing", danced / 3f, dancing);
                     return danced > 3f;
                 },
                 () => { if (flowerPots != null) foreach (var f in flowerPots) if (f != null) f.Open(); });
             StartCoroutine(FadeOut(waltz, 3f));
 
+            // 5. Pick a flower: what you'll do in the dream to wake the music box.
+            PickFlower potted = null;
+            foreach (var f in PickFlower.All) if (f != null && f.anyWorld) { potted = f; break; }
+            if (potted != null)
+            {
+                ButtonCue.Show(ButtonCue.Finger.Middle, true, true);
+                yield return Practice($"Spell practice 5 of {n}",
+                    "In dreams you can pick flowers. Pick the one on the windowsill: reach it with either hand and hold <b>grip</b>.",
+                    null, null, 30f,
+                    () => potted == null || potted.Held,
+                    () => { if (potted != null && potted.blossom != null) Fx.Burst(potted.blossom.position, new Color(1f, 0.8f, 0.9f), 20, 0.5f, 0.02f, 1f); });
+            }
+
             // 5. Crouch and keep still: the room goes quiet.
             float still = 0f;
-            yield return Practice($"Spell practice 5 of {n}", "<b>Crouch</b> down low, and keep still.", SpiritGuide.Gesture.Crouch, "Crouch, keep still", 25f,
+            yield return Practice($"Spell practice 6 of {n}", "<b>Crouch</b> down low, and keep still.", SpiritGuide.Gesture.Crouch, "Crouch, keep still", 25f,
                 () =>
                 {
                     if (rig != null && rig.IsCrouching && rig.HeadSpeed < 0.3f) still += Time.deltaTime; else still = 0f;
@@ -251,7 +274,7 @@ namespace NightmareToDream
             // player is told when the pose is right, so it's clear what is still missing.
             float atMouth = 0f;
             bool poseTold = false;
-            yield return Practice($"Spell practice 6 of {n}",
+            yield return Practice($"Spell practice 7 of {n}",
                 "Call me! Hold a hand in front of your mouth, then <b>whistle</b>, or just blow: <i>fffff</i>.",
                 SpiritGuide.Gesture.Whistle, "Hand at mouth, then whistle", 30f,
                 () =>
@@ -276,10 +299,10 @@ namespace NightmareToDream
                 "• Your goals are carved on <b>signs</b> along the way.\n" +
                 "• Glowing stones mark the <b>path</b>, and I fly ahead.\n" +
                 "• Your <b>left wrist</b> shows your badges, and what you can do right now.\n" +
-                "• Stuck? Press <b>B or Y</b>.", 12f);
+                "• Stuck? Press <b>B or Y</b>.\n" +
+                "• In the nightmare, some spells won't work. When they work again, you're dreaming!", 13f);
             yield return Pacing.Quiet(0.5f);
             // Why practise spells that fail in the nightmare: said here, and felt there (the heavy tree).
-            Pip.Say("One secret: in the nightmare, some of these spells won't work. When they work again, you're dreaming!", 6f);
             yield return Pacing.Quiet(1f);
         }
 
@@ -297,8 +320,10 @@ namespace NightmareToDream
             float readTime = Mathf.Min(Pacing.ReadingSeconds(text) * 0.4f, 2.5f);
             timeout = Mathf.Max(timeout, Pacing.ReadingSeconds(text)) * Pacing.Scale;
             bool success = false;
+            PromptUI.ConsumeSkip();   // a stale X from before this step doesn't count
             for (float t = 0; t < timeout; t += Time.deltaTime)
             {
+                if (PromptUI.ConsumeSkip()) break;   // X: skip this step
                 bool d = done();
                 if (t > readTime && d) { success = true; break; }
                 yield return null;
@@ -329,6 +354,7 @@ namespace NightmareToDream
             l.transform.SetParent(book.transform, false);
             l.transform.localPosition = Vector3.up * 0.15f;
             l.type = LightType.Point; l.range = 0.8f; l.intensity = 0f; l.color = new Color(0.65f, 0.85f, 1f);
+            practiceTemp.Add(l.gameObject);
             return l;
         }
 
@@ -339,6 +365,7 @@ namespace NightmareToDream
             var go = GameObject.CreatePrimitive(PrimitiveType.Sphere);
             Destroy(go.GetComponent<Collider>());
             go.name = "Practice Glowfly";
+            practiceTemp.Add(go);
             go.transform.localScale = Vector3.one * 0.045f;
             Vector3 fwd = rig.Head.forward; fwd.y = 0; fwd.Normalize();
             go.transform.position = rig.Head.position + fwd * 0.55f + Vector3.Cross(Vector3.up, fwd) * 0.15f + Vector3.down * 0.35f;
@@ -370,6 +397,7 @@ namespace NightmareToDream
             var pip = Pip.Instance;
             if (pip == null || rig == null) yield break;
             var spot = new GameObject("Pip Visit").transform;
+            practiceTemp.Add(spot.gameObject);
             Vector3 fwd = rig.Head.forward; fwd.y = 0; fwd.Normalize();
             spot.position = rig.Head.position + fwd * 0.8f + Vector3.Cross(Vector3.up, fwd) * -0.3f + Vector3.down * 0.1f;
             pip.FlyTo(spot, 1.5f);
@@ -395,7 +423,7 @@ namespace NightmareToDream
             bedMarker = new GameObject("Sleep Here").transform;
             bedMarker.position = bed.position + Vector3.up * 1.3f;
             var tm = TextStyle.Create("Label", bedMarker, Vector3.zero, 0.12f, 0f, TMPro.TextAlignmentOptions.Center, new Color(0.8f, 0.9f, 1f), TextStyle.TitleFont);
-            tm.text = "Z z z\n<size=45%>" + TextStyle.InFont("Sleep here", TextStyle.BodyFont) + "</size>";
+            tm.text = "Z z z\n<size=45%>" + TextStyle.InFont("Sleep here: trigger", TextStyle.BodyFont) + "</size>";
             var l = new GameObject("Glow").AddComponent<Light>();
             l.transform.SetParent(bedMarker, false);
             l.type = LightType.Point; l.range = 2f; l.intensity = 0.6f; l.color = new Color(0.6f, 0.75f, 1f);
@@ -413,7 +441,10 @@ namespace NightmareToDream
         {
             if (wandTaken || Morning) return;
             wandTaken = true;
-            if (readyForBed) { PromptUI.Status("Got it", 1.5f); ShowBedMarker(); }
+            // From now on the wand stays in the right hand without holding grip (as in the woods), so
+            // both grips are free, for picking flowers too. Done a frame later, outside the grab event.
+            StartCoroutine(KeepWandInHand());
+            if (readyForBed) ShowBedMarker();
         }
 
         void Update()
@@ -426,6 +457,12 @@ namespace NightmareToDream
                 Pip.Hint(practiceText, "Hint");
             }
             if (rig == null || Morning || sleeping || bed == null) return;
+
+            // Hold the left Menu button to skip the tutorial: a bar fills while it's held.
+            skipHeld = rig.MenuHeld ? skipHeld + Time.deltaTime : 0f;
+            if (skipHeld > 0f) ProgressBar.Set("Skipping the tutorial", skipHeld / SkipHoldSeconds, true);
+            if (skipHeld >= SkipHoldSeconds) { SkipTutorial(); return; }
+
             Vector3 d = rig.Head.position - bed.position; d.y = 0;
             bool nearBed = d.magnitude < bedDistance;
             if (bedMarker != null)
@@ -434,39 +471,62 @@ namespace NightmareToDream
                 bedMarker.position = bed.position + Vector3.up * (1.3f + Mathf.Sin(Time.time * 1.6f) * 0.06f);
                 bedMarker.rotation = Quaternion.LookRotation(bedMarker.position - rigHead);
             }
-            if (nearBed && !bedPrompted && readyForBed)
-            {
-                bedPrompted = true;
-                Pip.Say("Press the trigger to sleep (or lie down on your bed).", 5f, true);
-            }
-            if (nearBed && bedPrompted)
-            {
-                bedHintTimer += Time.deltaTime;
-                if (bedHintTimer > 12f) { bedHintTimer = 0f; PromptUI.Status("Press the trigger to sleep", 2.5f); }
-            }
             bool lyingDown = rig.HeadHeight < 0.75f;
             // Only once the onboarding is over, so a practice trigger pull or crouch near the bed can't end the night.
             if (nearBed && readyForBed && (rig.TriggerPressedThisFrame || lyingDown)) StartCoroutine(Sleep());
         }
 
+        IEnumerator KeepWandInHand()
+        {
+            yield return null;
+            var w = wand != null ? wand.GetComponent<Wand>() : null;
+            if (w != null) w.AttachToRightHand(true);
+        }
+
+        /// <summary>Ends the tutorial wherever it is, tidies up after it, and goes straight to sleep (wand in hand).</summary>
+        void SkipTutorial()
+        {
+            StopAllCoroutines();
+            SpiritGuide.Hide();
+            ButtonCue.Hide();
+            ProgressBar.Hide();
+            PromptUI.Clear();
+            practiceText = null;
+            foreach (var o in practiceTemp) if (o != null) Destroy(o);
+            practiceTemp.Clear();
+            if (fire != null) fire.volume = 0.18f;   // in case the "keep still" hush was under way
+            if (wind != null) wind.volume = 0.07f;
+            if (Pip.Instance != null && windowSill != null) Pip.Instance.FlyTo(windowSill, 2f);
+            // The wand goes into the right hand and stays there, even if a hand is grabbing it right now.
+            var sw = wand != null ? wand.GetComponent<Wand>() : null;
+            if (sw != null) sw.AttachToRightHand(true);
+            wandTaken = true;
+            Pip.Say("Straight to sleep? Sweet dreams!", 3f, true);
+            StartCoroutine(Sleep());
+        }
+
         IEnumerator Sleep()
         {
             sleeping = true;
+            PromptUI.SkipHint = null;
+            ProgressBar.Hide();
             if (bedMarker != null) Destroy(bedMarker.gameObject);
-            if (!wandTaken) PromptUI.Show("You take your wand with you.", 3f);
+            if (!wandTaken && wand != null && wand.GetComponent<Wand>() != null) wand.GetComponent<Wand>().AttachToRightHand();
             SpiritGuide.Hide();
             var heart = Fx.Loop(gameObject, ProceduralAudio.Heartbeat, 0f);
+            // Quick: the candles go out one after another, then the room fades to black (about 4 s in all).
+            const float perCandle = 0.25f, fade = 2.5f;
             foreach (var c in candles)
             {
                 if (c == null) continue;
                 c.Extinguish(true);
-                yield return new WaitForSeconds(0.9f);
+                yield return new WaitForSeconds(perCandle);
             }
-            yield return new WaitForSeconds(1f);
-            if (ScreenFader.Instance != null) ScreenFader.Instance.FadeTo(1f, 6f, Color.black);
-            for (float t = 0; t < 6.5f; t += Time.deltaTime)
+            yield return new WaitForSeconds(0.3f);
+            if (ScreenFader.Instance != null) ScreenFader.Instance.FadeTo(1f, fade, Color.black);
+            for (float t = 0; t < fade + 0.3f; t += Time.deltaTime)
             {
-                float k = t / 6.5f;
+                float k = t / (fade + 0.3f);
                 if (stars != null) stars.SetVisible(1f - k);
                 heart.volume = Mathf.Lerp(0f, 0.5f, k);
                 fire.volume = Mathf.Lerp(0.18f, 0f, k);
