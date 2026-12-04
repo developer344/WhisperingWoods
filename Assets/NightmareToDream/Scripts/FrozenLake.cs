@@ -24,7 +24,7 @@ namespace NightmareToDream
         public GameObject iceCrossing;
         public Transform meditateSpot;
         public float meditateRadius = 6f;
-        public float meditateSeconds = 3f;
+        public float meditateSeconds = 10f;
         public float stillSpeed = 0.25f;
         public Themeable[] blossomTrees;
 
@@ -36,6 +36,7 @@ namespace NightmareToDream
         float stillTime;
 
         AudioSource calm;
+        AudioSource iceBed;   // Meditate_Ice: frozen-lake atmosphere under the Calm pad
 
         void Awake() => Instance = this;
 
@@ -68,6 +69,8 @@ namespace NightmareToDream
             bool meditating = WorldState.Current == World.Dream && PlayerAtShore && rig.IsCrouching;
             if (calm == null && meditating) calm = Fx.Loop(gameObject, ProceduralAudio.Calm, 0f);
             if (calm != null) calm.volume = Mathf.MoveTowards(calm.volume, meditating ? 0.12f + 0.25f * Progress : 0f, Time.deltaTime * 0.15f);
+            if (iceBed == null && meditating) { var ice = ProceduralAudio.File("Meditate_Ice"); if (ice != null) { iceBed = Fx.Loop(gameObject, ice, 0f); iceBed.time = Random.Range(0f, ice.length - 1f); } }
+            if (iceBed != null) iceBed.volume = Mathf.MoveTowards(iceBed.volume, meditating && !IsSpring ? 0.12f + 0.4f * Progress : 0f, Time.deltaTime * 0.2f);
             if (WorldState.Current != World.Dream || !PlayerAtShore) { stillTime = 0f; return; }
             if (!rig.IsCrouching) { stillTime = 0f; return; }
             stillTime = rig.HeadSpeed < stillSpeed ? stillTime + Time.deltaTime : Mathf.Max(0f, stillTime - Time.deltaTime);
@@ -88,7 +91,7 @@ namespace NightmareToDream
             IsSpring = true;
             // Ice cracking first, then running water and birdsong.
             Fx.PlayAt(ProceduralAudio.IceCrack, transform.position, 1f, 0.4f, 1f);
-            Fx.Play2D(ProceduralAudio.Chime, 0.7f, 0.8f);
+            { var c_p_Lake_Thaw = ProceduralAudio.Slot("Lake_Thaw", ProceduralAudio.Chime, 0.8f, out var p_Lake_Thaw); Fx.Play2D(c_p_Lake_Thaw, 0.7f, p_Lake_Thaw); }
             StartCoroutine(MoreCracks());
             var petals = Fx.Rain(transform, new Color(1f, 0.75f, 0.85f), new Vector3(30f, 1f, 22f), 220f, 0.06f, 0.06f);
             petals.transform.localPosition = new Vector3(0, 7f, 0);

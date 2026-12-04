@@ -69,9 +69,89 @@ namespace NightmareToDream
         static float Noise() => (float)(rng.NextDouble() * 2.0 - 1.0);
         static float Sin(float hz, float t) => Mathf.Sin(2f * Mathf.PI * hz * t);
 
+        // ---------- Real sound files ----------
+        // A file in Assets/NightmareToDream/Resources/Audio/ replaces the generated sound with the same
+        // name (e.g. "Wind.wav" replaces Wind). Slot names (see Slot below and Resources/Audio/README.md)
+        // give one use of a shared sound its own file. With no files, everything sounds as before.
+        static readonly Dictionary<string, AudioClip> files = new Dictionary<string, AudioClip>();
+
+        /// <summary>The sound file Resources/Audio/&lt;name&gt;, or null if there is none.</summary>
+        public static AudioClip File(string name)
+        {
+            if (files.TryGetValue(name, out var f)) return f;
+            f = Resources.Load<AudioClip>("Audio/" + name);
+            files[name] = f;
+            return f;
+        }
+
+        public static bool HasFile(string name) => File(name) != null;
+
+        /// <summary>
+        /// One use of a sound. If Resources/Audio/&lt;slot&gt; exists it is used, played at its own pitch
+        /// (unless keepPitch: the code's pitch carries meaning, e.g. a rising scale). Otherwise the
+        /// generated fallback plays at fallbackPitch, exactly as before.
+        /// </summary>
+        static readonly Dictionary<string, AudioClip[]> variants = new Dictionary<string, AudioClip[]>();
+        static readonly Dictionary<string, int> lastVariant = new Dictionary<string, int>();
+
+        /// <summary>Resources/Audio/&lt;slot&gt;_1 .. _8, if any (e.g. Step_Nightmare_1..8).</summary>
+        static AudioClip[] Variants(string slot)
+        {
+            if (variants.TryGetValue(slot, out var v)) return v;
+            var list = new List<AudioClip>();
+            for (int i = 1; i <= 8; i++) { var c = File(slot + "_" + i); if (c != null) list.Add(c); }
+            v = list.ToArray(); variants[slot] = v; return v;
+        }
+
+        public static AudioClip Slot(string slot, AudioClip fallback, float fallbackPitch, out float pitch, bool keepPitch = false)
+        {
+            var vs = Variants(slot);
+            if (vs.Length > 0)
+            {
+                // never the same take twice in a row, small pitch drift so steps don't sound machine-gunned
+                lastVariant.TryGetValue(slot, out int last);
+                int k = UnityEngine.Random.Range(0, vs.Length);
+                if (vs.Length > 1 && k == last) k = (k + 1) % vs.Length;
+                lastVariant[slot] = k;
+                pitch = keepPitch ? fallbackPitch : UnityEngine.Random.Range(0.96f, 1.04f);
+                return vs[k];
+            }
+            var file = File(slot);
+            if (file != null) { pitch = keepPitch ? fallbackPitch : 1f; return file; }
+            pitch = fallbackPitch;
+            return fallback;
+        }
+
+        /// <summary>The i-th variant file (&lt;slot&gt;_1 is i = 0), or null if there are not that many.</summary>
+        public static AudioClip Variant(string slot, int i)
+        {
+            var vs = Variants(slot);
+            return i >= 0 && i < vs.Length ? vs[i] : null;
+        }
+
+        /// <summary>True if &lt;slot&gt; or any &lt;slot&gt;_1..8 file exists.</summary>
+        public static bool HasAny(string slot) => File(slot) != null || Variants(slot).Length > 0;
+
+        /// <summary>One clip for a slot that may have variants (no pitch handling): a random take, never the same twice in a row.</summary>
+        public static AudioClip Pick(string slot, AudioClip fallback)
+        {
+            var vs = Variants(slot);
+            if (vs.Length == 0) return File(slot) ?? fallback;
+            lastVariant.TryGetValue(slot, out int last);
+            int k = UnityEngine.Random.Range(0, vs.Length);
+            if (vs.Length > 1 && k == last) k = (k + 1) % vs.Length;
+            lastVariant[slot] = k;
+            return vs[k];
+        }
+
+        /// <summary>Slot for loops and other uses with no pitch.</summary>
+        public static AudioClip Slot(string slot, AudioClip fallback) => File(slot) ?? fallback;
+
         static AudioClip Make(string name, float seconds, Func<float, float> f, bool loopCrossfade = false)
         {
             if (cache.TryGetValue(name, out var c) && c != null) return c;
+            var real = File(name);
+            if (real != null) { cache[name] = real; return real; }
             int n = Mathf.CeilToInt(seconds * Rate);
             int fade = loopCrossfade ? Rate / 2 : 0;
             var data = new float[n + fade];

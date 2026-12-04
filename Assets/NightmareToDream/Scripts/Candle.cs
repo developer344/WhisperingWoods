@@ -26,7 +26,8 @@ namespace NightmareToDream
             if (withSmoke && flame != null)
             {
                 Fx.Burst(flame.transform.position, new Color(0.5f, 0.5f, 0.55f), 10, 0.15f, 0.02f, 1.2f);
-                Fx.PlayAt(ProceduralAudio.Pop, flame.transform.position, 0.25f, 1f, 0.5f);
+                var candleFile = ProceduralAudio.File("Candle");   // Xime's candle sound, if present
+                Fx.PlayAt(candleFile != null ? candleFile : ProceduralAudio.Pop, flame.transform.position, candleFile != null ? 0.45f : 0.25f, 1f, candleFile != null ? 1f : 0.5f);
             }
         }
 

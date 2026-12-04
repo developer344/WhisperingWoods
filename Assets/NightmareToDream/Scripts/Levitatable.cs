@@ -58,7 +58,7 @@ namespace NightmareToDream
             Vector3 start = transform.position;
             Quaternion rot = transform.rotation;
             float size = moveAside ? 1f : 0.4f;
-            Fx.PlayAt(ProceduralAudio.Drone, start, 0.7f, 0.6f, 0.5f);
+            { var c_p_Levitate_Fail = ProceduralAudio.Slot("Levitate_Fail", ProceduralAudio.Drone, 0.5f, out var p_Levitate_Fail); Fx.PlayAt(c_p_Levitate_Fail, start, 0.7f, 0.6f, p_Levitate_Fail); }
             const float seconds = 1.1f;
             for (float t = 0; t < seconds; t += Time.deltaTime)
             {
@@ -72,7 +72,7 @@ namespace NightmareToDream
             }
             transform.position = start;
             transform.rotation = rot;
-            Fx.PlayAt(ProceduralAudio.Footstep, start, 0.9f, 0.5f, 0.45f);
+            { var c_p_Levitate_Fail_Drop = ProceduralAudio.Slot("Levitate_Fail_Drop", ProceduralAudio.Footstep, 0.45f, out var p_Levitate_Fail_Drop); Fx.PlayAt(c_p_Levitate_Fail_Drop, start, 0.9f, 0.5f, p_Levitate_Fail_Drop); }
             Fx.Burst(start, new Color(0.35f, 0.32f, 0.3f), 18, 0.5f, 0.05f);
             PlayerRig.Haptic(1, 0.8f, 0.12f);
             straining = false;
@@ -84,7 +84,7 @@ namespace NightmareToDream
             Vector3 start = transform.position;
             Quaternion rot = transform.rotation;
             Fx.Burst(start, new Color(0.7f, 0.9f, 1f), 30, 1.2f);
-            Fx.PlayAt(ProceduralAudio.Chime, start, 0.6f, 1f, 1.2f);
+            { var c_p_Levitate_Up = ProceduralAudio.Slot("Levitate_Up", ProceduralAudio.Chime, 1.2f, out var p_Levitate_Up); Fx.PlayAt(c_p_Levitate_Up, start, 0.6f, 1f, p_Levitate_Up); }
             for (float t = 0; t < 1.5f; t += Time.deltaTime)
             {
                 transform.position = start + Vector3.up * height * Mathf.SmoothStep(0, 1, t / 1.5f);
@@ -117,7 +117,7 @@ namespace NightmareToDream
             Quaternion rot = transform.rotation;
             Vector3 end = start + asideOffset;
             Quaternion endRot = Quaternion.Euler(0, asideYaw, 0) * rot;
-            Fx.PlayAt(ProceduralAudio.Chime, start, 0.9f, 0.6f, 0.9f);
+            { var c_p_Levitate_Tree = ProceduralAudio.Slot("Levitate_Tree", ProceduralAudio.Chime, 0.9f, out var p_Levitate_Tree); Fx.PlayAt(c_p_Levitate_Tree, start, 0.9f, 0.6f, p_Levitate_Tree); }
             var sparkles = Fx.Rain(transform, new Color(0.8f, 0.95f, 1f), new Vector3(4f, 0.5f, 1f), 120f, 0.04f, -0.05f);
             const float rise = 2f, drift = 3f, land = 1.6f;
             for (float t = 0; t < rise; t += Time.deltaTime)
@@ -144,7 +144,7 @@ namespace NightmareToDream
             transform.rotation = endRot;
             sparkles.Stop();
             Fx.Burst(end, new Color(0.8f, 0.95f, 1f), 60, 1.5f, 0.05f);
-            Fx.PlayAt(ProceduralAudio.Hoof, end, 0.6f, 1f, 0.4f);
+            { var c_p_Tree_Land = ProceduralAudio.Slot("Tree_Land", ProceduralAudio.Hoof, 0.4f, out var p_Tree_Land); Fx.PlayAt(c_p_Tree_Land, end, 0.6f, 1f, p_Tree_Land); }
             foreach (var c in cols) c.enabled = true;
             IsFloating = false;
             Moved = true;

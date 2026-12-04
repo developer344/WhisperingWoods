@@ -184,7 +184,10 @@ namespace NightmareToDream
 
             float shownAt = Time.time;
             // Fanfare: three rising chimes, a buzz in both hands, sparkles.
-            Fx.Play2D(ProceduralAudio.Chime, 0.6f, 1f);
+            // A "Badge_Earned" sound file replaces the whole three-chime fanfare.
+            var badgeSound = ProceduralAudio.File("Badge_Earned");
+            if (badgeSound != null) Fx.Play2D(badgeSound, 0.8f);
+            else Fx.Play2D(ProceduralAudio.Chime, 0.6f, 1f);
             PlayerRig.Haptic(0, 0.5f, 0.15f);
             Fx.Burst(holder.position, b.color, 70, 1.4f, 0.03f, 1.4f);
             for (float t = 0; t < 0.5f; t += Time.deltaTime)
@@ -193,9 +196,9 @@ namespace NightmareToDream
                 badge.localScale = Vector3.one * (k * 1.15f - 0.15f * Mathf.Sin(k * Mathf.PI));
                 yield return null;
             }
-            Fx.Play2D(ProceduralAudio.Chime, 0.5f, 1.26f);
+            if (badgeSound == null) Fx.Play2D(ProceduralAudio.Chime, 0.5f, 1.26f);
             yield return new WaitForSeconds(0.25f);
-            Fx.Play2D(ProceduralAudio.Chime, 0.5f, 1.5f);
+            if (badgeSound == null) Fx.Play2D(ProceduralAudio.Chime, 0.5f, 1.5f);
 
             // Hold, slowly turning, following the view gently.
             for (float t = 0; t < 4.5f; t += Time.deltaTime)

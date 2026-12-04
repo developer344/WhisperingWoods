@@ -28,7 +28,7 @@ namespace NightmareToDream
         public void Rustle()
         {
             rustle = 1f;
-            Fx.PlayAt(ProceduralAudio.Footstep, transform.position + Vector3.up * 0.5f, 0.45f, 1f, 1.6f);
+            { var c_p_Bush_Rustle = ProceduralAudio.Slot("Bush_Rustle", ProceduralAudio.Footstep, 1.6f, out var p_Bush_Rustle); Fx.PlayAt(c_p_Bush_Rustle, transform.position + Vector3.up * 0.5f, 0.45f, 1f, p_Bush_Rustle); }
         }
 
         /// <summary>

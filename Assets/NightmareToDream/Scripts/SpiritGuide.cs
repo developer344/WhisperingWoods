@@ -106,7 +106,7 @@ namespace NightmareToDream
             gesture = g;
             remaining = seconds;
             caption.text = text ?? "";
-            if (!active) { appear = 0f; Place(true); Fx.Play2D(ProceduralAudio.Chime, 0.25f, 1.9f); }
+            if (!active) { appear = 0f; Place(true); { var c_p_Guide_Appear = ProceduralAudio.Slot("Guide_Appear", ProceduralAudio.Chime, 1.9f, out var p_Guide_Appear); Fx.Play2D(c_p_Guide_Appear, 0.25f, p_Guide_Appear); } }
             active = true;
             gameObject.SetActive(true);
             bush.gameObject.SetActive(g == Gesture.Crouch);

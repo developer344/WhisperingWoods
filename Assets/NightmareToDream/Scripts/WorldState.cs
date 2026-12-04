@@ -39,6 +39,9 @@ namespace NightmareToDream
 
         public World current = World.Nightmare;
         [Range(0, 1)] public float blend;
+        [Tooltip("Seconds the nightmare low-pass takes to open fully after the change to dream (slower than the visual blend).")]
+        public float filterOpenSeconds = 9f;
+        float filterBlend;
 
         [Header("VS1: the nightmare self")]
         public float nightmareMoveSpeed = 1.0f;
@@ -48,8 +51,8 @@ namespace NightmareToDream
         [Tooltip("Snap turn angle and the pause before the next turn.")]
         public float nightmareTurnAmount = 30f, nightmareTurnDelay = 0.7f;
         [Tooltip("Metres per footstep (heavy, short strides).")]
-        public float nightmareStride = 0.7f;
-        public float nightmareLowPass = 900f;
+        public float nightmareStride = 1f;
+        public float nightmareLowPass = 2500f;
         [Range(0, 1)] public float nightmareVignette = 1f;
         [Tooltip("Tunnel vision: you see clearly only within this angle of the centre of your view (degrees).")]
         public float nightmareClearAngle = 15f;
@@ -84,12 +87,18 @@ namespace NightmareToDream
         public Color dreamSunColor = new Color(1f, 0.95f, 0.84f);
         [Tooltip("Birdsong in the dream (0 = off).")]
         public float dreamBirdsong = 0.22f;
+        [Tooltip("Volume of the nightmare woods bed (Resources/Audio/AMB_Nightmare), if that file exists.")]
+        public float nightmareAmbience = 0.9f;
+        [Tooltip("Volume of the random breathing layer in the nightmare (Resources/Audio/Breath_Layer), if that file exists.")]
+        public float nightmareBreathLayer = 0.5f;
+        [Tooltip("Volume of the distant animals layer in the nightmare (Resources/Audio/AMB_Nightmare_Animals), if that file exists.")]
+        public float nightmareAnimals = 0.8f;
         [Tooltip("How far the camera draws, in metres (fog hides what lies beyond).")]
         public float viewDistance = 160f;
         public Light moon;
 
         [Header("Inner body (VS1)")]
-        public float restingBpm = 68f;
+        public float restingBpm = 52f;
         public float scaredBpm = 125f;
 
         /// <summary>0 = calm, 1 = terrified. Raised by the hoofbeats; only felt in VS1.</summary>
@@ -106,7 +115,8 @@ namespace NightmareToDream
         float strideLeft;
         bool hasStepHead;
 
-        AudioSource breathing, heart, birds;
+        AudioSource breathing, heart, heartFear, birds, nightBed, breathLayer, animalsBed;
+        float breathNext = 8f, breathEnd, breathStart;
         AudioLowPassFilter lowPass;
         Renderer vignette;
         Material vignetteMat;
@@ -139,7 +149,20 @@ namespace NightmareToDream
             }
             breathing = Fx.Loop(gameObject, ProceduralAudio.Breathing, 0f);
             heart = Fx.Loop(gameObject, ProceduralAudio.Heartbeat, 0f);
-            birds = Fx.Loop(gameObject, ProceduralAudio.Birdsong, 0f);
+            // Optional second heartbeat for high fear (Resources/Audio/Heartbeat_Fear): crossfades in as fear rises.
+            // Same 1 s length and pitch as Heartbeat, started together, so both stay on the same beat.
+            var fearBeat = ProceduralAudio.File("Heartbeat_Fear");
+            if (fearBeat != null) heartFear = Fx.Loop(gameObject, fearBeat, 0f);
+            birds = Fx.Loop(gameObject, ProceduralAudio.Slot("AMB_Dream", ProceduralAudio.Birdsong), 0f);
+            // The nightmare woods had no bed of their own: only if a file exists.
+            var nightFile = ProceduralAudio.File("AMB_Nightmare");
+            if (nightFile != null) nightBed = Fx.Loop(gameObject, nightFile, 0f);
+            // Random breathing layer: fades in now and then, at a random point of the file (its left/right movement is Xime's ping-pong delay, baked in).
+            var breathFile = ProceduralAudio.File("Breath_Layer");
+            if (breathFile != null) breathLayer = Fx.Loop(gameObject, breathFile, 0f);
+            // Distant animals moving left/right, far in the woods (Xime asked for an enveloping layer).
+            var animalsFile = ProceduralAudio.File("AMB_Nightmare_Animals");
+            if (animalsFile != null) { animalsBed = Fx.Loop(gameObject, animalsFile, 0f); animalsBed.time = UnityEngine.Random.Range(0f, animalsFile.length - 1f); }
             if (rig != null && rig.Head.GetComponent<Camera>() != null) rig.Head.GetComponent<Camera>().farClipPlane = viewDistance;
 
             ApplyMappings(current);
@@ -191,7 +214,7 @@ namespace NightmareToDream
         IEnumerator Transform()
         {
             transforming = true;
-            Fx.Play2D(ProceduralAudio.Chime, 0.9f, 0.7f);
+            { var c_p_Transition_ToDream = ProceduralAudio.Slot("Transition_ToDream", ProceduralAudio.Chime, 0.7f, out var p_Transition_ToDream); Fx.Play2D(c_p_Transition_ToDream, 0.9f, p_Transition_ToDream); }
             if (ScreenFader.Instance != null) yield return ScreenFader.Instance.FadeTo(1f, 0.6f, Color.white);
             else yield return new WaitForSeconds(0.6f);
 
@@ -231,7 +254,10 @@ namespace NightmareToDream
         void ApplyPerception()
         {
             float fearSelf = 1f - blend;
-            if (lowPass != null) lowPass.cutoffFrequency = Mathf.Lerp(nightmareLowPass, 22000f, blend * blend);
+            // The filter opens more slowly than the picture, so the dream's brightness arrives gradually.
+            filterBlend = blend <= 0f ? 0f : Mathf.MoveTowards(filterBlend, blend, Time.deltaTime / Mathf.Max(0.1f, filterOpenSeconds));
+            float fk = Mathf.SmoothStep(0f, 1f, filterBlend);
+            if (lowPass != null) lowPass.cutoffFrequency = Mathf.Lerp(nightmareLowPass, 22000f, fk * fk);
             RenderSettings.fogDensity = Mathf.Lerp(nightmareFogDensity, dreamFogDensity, blend);
             RenderSettings.fogColor = Color.Lerp(nightmareFog, dreamFog, blend);
             RenderSettings.ambientMode = UnityEngine.Rendering.AmbientMode.Flat;
@@ -241,7 +267,26 @@ namespace NightmareToDream
                 moon.intensity = Mathf.Lerp(nightmareMoon, dreamMoon, blend);
                 moon.color = Color.Lerp(nightmareMoonColor, dreamSunColor, blend);
             }
-            if (birds != null) birds.volume = dreamBirdsong * blend * blend;
+            if (birds != null) birds.volume = dreamBirdsong * Mathf.Sqrt(blend);   // birds arrive right after the flash
+            if (nightBed != null) nightBed.volume = nightmareAmbience * fearSelf;
+            if (animalsBed != null) animalsBed.volume = nightmareAnimals * fearSelf;
+            if (breathLayer != null)
+            {
+                float now = Time.time;
+                if (now >= breathNext)
+                {
+                    breathStart = now; breathEnd = now + UnityEngine.Random.Range(7f, 14f);
+                    breathNext = breathEnd + UnityEngine.Random.Range(10f, 25f);
+                    breathLayer.time = UnityEngine.Random.Range(0f, breathLayer.clip.length - 1f);
+                }
+                float k = 0f;
+                if (now < breathEnd)
+                {
+                    float u = Mathf.InverseLerp(breathStart, breathEnd, now);
+                    k = Mathf.SmoothStep(0f, 1f, Mathf.Min(u * 4f, (1f - u) * 4f, 1f));
+                }
+                breathLayer.volume = nightmareBreathLayer * fearSelf * k;
+            }
             var cam = PlayerRig.Instance != null ? PlayerRig.Instance.Head.GetComponent<Camera>() : null;
             if (cam != null) { cam.clearFlags = CameraClearFlags.SolidColor; cam.backgroundColor = RenderSettings.fogColor; }
             if (vignetteMat != null)
@@ -258,13 +303,23 @@ namespace NightmareToDream
             }
             if (breathing != null)
             {
-                breathing.volume = 0.3f * fearSelf * Mathf.Lerp(0.6f, 1f, Fear) * (HideController.IsHidden ? 0.6f : 1f);
+                breathing.volume = 0.3f * fearSelf * Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(0.35f, 0.8f, Fear)) * (HideController.IsHidden ? 0.6f : 1f);
                 breathing.pitch = Mathf.Lerp(0.9f, 1.25f, Fear);
             }
             if (heart != null)
             {
-                heart.volume = Mathf.Lerp(0.12f, 0.55f, Fear) * fearSelf;
+                float hv = Mathf.Lerp(0.12f, 0.55f, Fear) * fearSelf;
+                float mixFear = heartFear != null ? Mathf.SmoothStep(0f, 1f, Fear) : 0f;
+                // With a fear heartbeat file there is no heartbeat while calm: it fades in with fear (design choice, Dec 1).
+                heart.volume = heartFear != null ? 0f : hv;
                 heart.pitch = Bpm / 60f;
+                if (heartFear != null)
+                {
+                    heartFear.volume = hv * mixFear;
+                    heartFear.pitch = heart.pitch;
+                    if (heartFear.timeSamples != heart.timeSamples && Mathf.Abs(heartFear.timeSamples - heart.timeSamples) > 2400)
+                        heartFear.timeSamples = heart.timeSamples;   // keep both loops on the same beat
+                }
             }
             if (WitchAvatar.Instance != null) WitchAvatar.Instance.SetSelf(blend);
         }
@@ -288,10 +343,10 @@ namespace NightmareToDream
             strideLeft -= moved;
             if (strideLeft > 0f) return;
             strideLeft = dream ? dreamStride : nightmareStride;
-            if (dream) Fx.Play2D(ProceduralAudio.Footstep, 0.1f, UnityEngine.Random.Range(1.4f, 1.6f));
+            if (dream) { var c_p_Step_Dream = ProceduralAudio.Slot("Step_Dream", ProceduralAudio.Footstep, UnityEngine.Random.Range(1.4f, 1.6f), out var p_Step_Dream); Fx.Play2D(c_p_Step_Dream, 0.1f, p_Step_Dream); }
             else
             {
-                Fx.Play2D(ProceduralAudio.Footstep, 0.38f, UnityEngine.Random.Range(0.6f, 0.7f));
+                { var c_p_Step_Nightmare = ProceduralAudio.Slot("Step_Nightmare", ProceduralAudio.Footstep, UnityEngine.Random.Range(0.6f, 0.7f), out var p_Step_Nightmare); Fx.Play2D(c_p_Step_Nightmare, 0.24f, p_Step_Nightmare); }
                 PlayerRig.Haptic(0, 0.18f, 0.05f);
             }
         }

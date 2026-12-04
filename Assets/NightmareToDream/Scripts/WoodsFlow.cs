@@ -629,7 +629,7 @@ namespace NightmareToDream
             if (Unicorn.Instance != null) yield return Unicorn.Instance.Ceremony();
             if (Wand.Instance != null) Wand.Instance.MakePermanent();
             if (WitchAvatar.Instance != null) WitchAvatar.Instance.AddStarCloak();
-            Fx.Play2D(ProceduralAudio.Chime, 1f, 0.6f);
+            { var c_p_TrueWizard = ProceduralAudio.Slot("TrueWizard", ProceduralAudio.Chime, 0.6f, out var p_TrueWizard); Fx.Play2D(c_p_TrueWizard, 1f, p_TrueWizard); }
             Badges.Award("True Wizard", "Your light is yours now, awake or asleep.", LightGold, true);
             yield return Pacing.Quiet(1.5f);
             Pip.Say("You're a true wizard. Time to wake up…", 4f);

@@ -64,7 +64,7 @@ namespace NightmareToDream
                     if (hand == null) { state = State.Wander; break; }
                     Vector3 palm = hand.TransformPoint(new Vector3(0, 0.02f, 0.07f));
                     transform.position = Vector3.MoveTowards(transform.position, palm, Time.deltaTime * 5f) + Vector3.up * Mathf.Sin(Time.time * 9f) * 0.002f;
-                    if (Vector3.Distance(transform.position, palm) < 0.03f) { state = State.InPalm; palmTime = 4f; Fx.Play2D(ProceduralAudio.Chime, 0.25f, 2f); }
+                    if (Vector3.Distance(transform.position, palm) < 0.03f) { state = State.InPalm; palmTime = 4f; { var c_p_Glowfly_Palm = ProceduralAudio.Slot("Glowfly_Palm", ProceduralAudio.Chime, 2f, out var p_Glowfly_Palm); Fx.Play2D(c_p_Glowfly_Palm, 0.25f, p_Glowfly_Palm); } }
                     break;
                 case State.InPalm:
                     if (hand == null) { state = State.Wander; break; }

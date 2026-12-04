@@ -58,8 +58,43 @@ namespace NightmareToDream
             {
                 if (Instance == null) return;
                 Instance.lastSaid = Time.time;
-                Fx.PlayAt(ProceduralAudio.Chirp, Instance.transform.position, 0.35f, 0.6f, Random.Range(1.3f, 1.6f));
+                { var c_p_Pip_Speak = ProceduralAudio.Slot("Pip_Speak", ProceduralAudio.Chirp, Random.Range(1.3f, 1.6f), out var p_Pip_Speak); Fx.PlayAt(c_p_Pip_Speak, Instance.transform.position, 0.6f, 0.2f, p_Pip_Speak); }
+                Instance.Mumble(seconds);
             });
+        }
+
+        AudioSource mumble;
+        Coroutine mumbleRun;
+
+        /// <summary>Optional: a soft, far murmur (Resources/Audio/Pip_Mumble, a loop) under the whole line while it is shown.</summary>
+        void Mumble(float seconds)
+        {
+            var clip = ProceduralAudio.File("Pip_Mumble");
+            if (clip == null) return;
+            if (mumbleRun != null) StopCoroutine(mumbleRun);
+            mumbleRun = StartCoroutine(MumbleRoutine(clip, seconds));
+        }
+
+        IEnumerator MumbleRoutine(AudioClip clip, float seconds)
+        {
+            if (mumble == null)
+            {
+                mumble = gameObject.AddComponent<AudioSource>();
+                mumble.loop = true; mumble.playOnAwake = false; mumble.spatialBlend = 0.3f;
+            }
+            mumble.clip = clip;
+            mumble.time = Random.Range(0f, clip.length * 0.8f);   // a different bit each time
+            mumble.volume = 0f;
+            mumble.Play();
+            ProceduralAudio.KeepPlaying(mumble);
+            const float level = 0.16f;                            // far and soft, under the hoot
+            for (float t = 0; t < seconds; t += Time.deltaTime)
+            {
+                mumble.volume = level * Mathf.Clamp01((t - 0.6f) / 0.8f) * Mathf.Clamp01((seconds - t) / 0.8f);
+                yield return null;
+            }
+            ProceduralAudio.LetStop(mumble);
+            mumble.Stop();
         }
 
         /// <summary>A hint, in Pip's voice but in the hint style (blue HINT label with its number).</summary>
@@ -69,7 +104,7 @@ namespace NightmareToDream
             {
                 if (Instance == null) return;
                 Instance.lastSaid = Time.time;
-                Fx.PlayAt(ProceduralAudio.Chirp, Instance.transform.position, 0.3f, 0.6f, 1.8f);
+                { var c_p_Pip_Hint = ProceduralAudio.Slot("Pip_Hint", ProceduralAudio.Chirp, 1.8f, out var p_Pip_Hint); Fx.PlayAt(c_p_Pip_Hint, Instance.transform.position, 0.5f, 0.2f, p_Pip_Hint); }
             });
         }
 
@@ -82,14 +117,16 @@ namespace NightmareToDream
         public void DemonstrateWhistle()
         {
             whistleShow = 1.6f;
-            Fx.PlayAt(ProceduralAudio.Chirp, transform.position, 0.55f, 0.8f, 2.2f);
+            { var c_p_Pip_Whistle_1 = ProceduralAudio.Slot("Pip_Whistle_1", ProceduralAudio.Chirp, 2.2f, out var p_Pip_Whistle_1); Fx.PlayAt(c_p_Pip_Whistle_1, transform.position, 0.55f, 0.8f, p_Pip_Whistle_1); }
             StartCoroutine(SecondWhistle());
         }
 
         IEnumerator SecondWhistle()
         {
             yield return new WaitForSeconds(0.45f);
-            Fx.PlayAt(ProceduralAudio.Chirp, transform.position, 0.55f, 0.8f, 2.6f);
+            // Xime's recorded calls (Pip_Whistle_1_1..) are a whole call each: no second whistle on top.
+            if (ProceduralAudio.Variant("Pip_Whistle_1", 0) != null) yield break;
+            { var c_p_Pip_Whistle_2 = ProceduralAudio.Slot("Pip_Whistle_2", ProceduralAudio.Chirp, 2.6f, out var p_Pip_Whistle_2); Fx.PlayAt(c_p_Pip_Whistle_2, transform.position, 0.55f, 0.8f, p_Pip_Whistle_2); }
         }
 
         public void FlyTo(Transform target, float seconds = 2.5f)

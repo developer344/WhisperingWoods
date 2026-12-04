@@ -9,7 +9,7 @@ namespace NightmareToDream
     /// </summary>
     public class AmbientCalls : MonoBehaviour
     {
-        public float minGap = 4f, maxGap = 9f;
+        public float minGap = 10f, maxGap = 20f;
         float timer = 3f;
 
         void Update()
@@ -41,8 +41,15 @@ namespace NightmareToDream
                 float d = Vector3.Distance(s.transform.position, rig.Head.position);
                 if (d > 5f && d < 18f && Random.value < 0.5f && d < best) { best = d; from = s.transform.position + Vector3.up * 0.6f; }
             }
-            Fx.PlayAt(clip, from, 0.9f, 1f, Random.Range(0.45f, 0.62f));
-            Fx.PlayAt(ProceduralAudio.Footstep, from, 0.5f, 1f, Random.Range(1.4f, 1.8f));
+            // Quieter when the distant-animals layer exists, so the single calls don't compete with it.
+            Fx.PlayAt(clip, from, ProceduralAudio.File("AMB_Nightmare_Animals") != null ? 0.45f : 0.9f, 1f, Random.Range(0.45f, 0.62f));
+            {
+                var c_p_Bush_Rustle = ProceduralAudio.Slot("Bush_Rustle", ProceduralAudio.Footstep, Random.Range(1.4f, 1.8f), out var p_Bush_Rustle);
+                float bushVol = 0.5f;
+                // With designed files: slower and each time a different speed (0.65–0.9), and quieter, so it creeps instead of startles.
+                if (ProceduralAudio.HasAny("Bush_Rustle")) { p_Bush_Rustle = Random.Range(0.65f, 0.9f); bushVol = 0.3f; }
+                Fx.PlayAt(c_p_Bush_Rustle, from, bushVol, 1f, p_Bush_Rustle);
+            }
         }
     }
 }

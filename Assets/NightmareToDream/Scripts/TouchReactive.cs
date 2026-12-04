@@ -59,7 +59,7 @@ namespace NightmareToDream
                 PlayerRig.Haptic(hand, 0.9f, 0.18f);
                 if (Wand.Instance != null) Wand.Instance.Dim(0.2f);
                 Fx.Burst(point, new Color(0.08f, 0.06f, 0.1f), 12, 0.4f, 0.04f, 0.8f);
-                Fx.PlayAt(ProceduralAudio.Hoof, point, 0.35f, 1f, 0.5f);
+                { var c_p_Touch_Tree_Nightmare = ProceduralAudio.Slot("Touch_Tree_Nightmare", ProceduralAudio.Hoof, 0.5f, out var p_Touch_Tree_Nightmare); Fx.PlayAt(c_p_Touch_Tree_Nightmare, point, 0.35f, 1f, p_Touch_Tree_Nightmare); }
                 if (WoodsFlow.Instance != null) WoodsFlow.Instance.OnTouched(this);
             }
             else
@@ -67,12 +67,12 @@ namespace NightmareToDream
                 PlayerRig.Haptic(hand, 0.25f, 0.06f);
                 if (kind == Surface.Stone)
                 {
-                    Fx.PlayAt(ProceduralAudio.Chime, point, 0.6f, 1f, Random.Range(1.6f, 2.2f));
+                    { var c_p_Touch_Stone = ProceduralAudio.Slot("Touch_Stone", ProceduralAudio.Chime, Random.Range(1.6f, 2.2f), out var p_Touch_Stone); Fx.PlayAt(c_p_Touch_Stone, point, 0.6f, 1f, p_Touch_Stone); }
                     Fx.Burst(point, new Color(0.7f, 0.9f, 1f), 25, 0.6f, 0.03f);
                 }
                 else
                 {
-                    Fx.PlayAt(ProceduralAudio.Chime, point, 0.4f, 1f, Random.Range(1.1f, 1.4f));
+                    { var c_p_Touch_Tree_Dream = ProceduralAudio.Slot("Touch_Tree_Dream", ProceduralAudio.Chime, Random.Range(1.1f, 1.4f), out var p_Touch_Tree_Dream); Fx.PlayAt(c_p_Touch_Tree_Dream, point, 0.4f, 1f, p_Touch_Tree_Dream); }
                     Fx.Burst(point, new Color(1f, 0.75f, 0.85f), 25, 0.5f, 0.035f);
                     Bloom(point);
                 }

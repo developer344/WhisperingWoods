@@ -20,6 +20,9 @@ namespace NightmareToDream
         public float stepInterval = 0.62f;
 
         AudioSource hooves;
+        // The hunting hoofbeats have their own sound file slot: Resources/Audio/Stalker_Hoof.
+        static bool HoofFile => ProceduralAudio.HasAny("Stalker_Hoof");
+        static AudioClip HoofClip => ProceduralAudio.Pick("Stalker_Hoof", ProceduralAudio.Hoof);   // Stalker_Hoof or Stalker_Hoof_1..8
         float stepTimer, orbit;
         bool wasHidden, rushing;
 
@@ -64,8 +67,8 @@ namespace NightmareToDream
             for (float t = 0; t < seconds; t += 0.16f)
             {
                 hooves.transform.position = Vector3.Lerp(from, stopAt, t / seconds);
-                hooves.pitch = Random.Range(0.85f, 1f);
-                hooves.PlayOneShot(ProceduralAudio.Hoof, 1f);
+                hooves.pitch = HoofFile ? 1f : Random.Range(0.85f, 1f);
+                hooves.PlayOneShot(HoofClip, 1f);
                 yield return new WaitForSeconds(0.16f);
             }
             rushing = false;
@@ -103,7 +106,7 @@ namespace NightmareToDream
             if (wasHidden && !hidden)
             {
                 // Standing up again: the hooves are right back.
-                hooves.PlayOneShot(ProceduralAudio.Hoof, 1f);
+                hooves.PlayOneShot(HoofClip, 1f);
                 stepTimer = stepInterval * 0.5f;
             }
             wasHidden = hidden;
@@ -115,8 +118,8 @@ namespace NightmareToDream
                 if (stepTimer <= 0f)
                 {
                     stepTimer = stepInterval * Random.Range(0.9f, 1.1f);
-                    hooves.pitch = Random.Range(0.8f, 0.95f);
-                    hooves.PlayOneShot(ProceduralAudio.Hoof, Mathf.Lerp(0.5f, 1f, intensity));
+                    hooves.pitch = HoofFile ? 1f : Random.Range(0.8f, 0.95f);
+                    hooves.PlayOneShot(HoofClip, Mathf.Lerp(0.5f, 1f, intensity));
                     StartCoroutine(SecondHoof());
                 }
             }
@@ -126,7 +129,7 @@ namespace NightmareToDream
         IEnumerator SecondHoof()
         {
             yield return new WaitForSeconds(0.17f);
-            hooves.PlayOneShot(ProceduralAudio.Hoof, Mathf.Lerp(0.35f, 0.75f, intensity));
+            hooves.PlayOneShot(HoofClip, Mathf.Lerp(0.35f, 0.75f, intensity));
         }
     }
 }

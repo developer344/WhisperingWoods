@@ -42,7 +42,8 @@ namespace NightmareToDream
                         f.Take(hand);
                         held[i] = f;
                         PlayerRig.Haptic(i == 0 ? -1 : 1, 0.25f, 0.05f);
-                        Fx.PlayAt(ProceduralAudio.Pop, hand.position, 0.25f, 1f, 1.6f);
+                        var flowerFile = ProceduralAudio.File("Flower");   // Xime's sound, if present
+                        Fx.PlayAt(flowerFile != null ? flowerFile : ProceduralAudio.Pop, hand.position, flowerFile != null ? 0.4f : 0.25f, 1f, flowerFile != null ? 1f : 1.6f);
                     }
                 }
                 else if (!grip && gripWas[i] && held[i] != null)

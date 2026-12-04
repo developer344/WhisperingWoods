@@ -11,6 +11,8 @@ namespace NightmareToDream
     public class ButtonCue : MonoBehaviour
     {
         public enum Finger { Index = 0, Middle = 1, Thumb = 4 }
+        /// <summary>The exact button to mark on the controller model.</summary>
+        public enum Button { Thumbstick, Trigger, Grip, Primary, Secondary }
 
         static ButtonCue instance;
 
@@ -18,6 +20,7 @@ namespace NightmareToDream
         Renderer[] renderers = new Renderer[2];
         bool[] on = new bool[2];
         Finger finger;
+        string button;   // controller-model button to mark; null = just the finger
         float remaining, tick;
         static readonly Color Gold = new Color(1f, 0.82f, 0.35f);
 
@@ -26,9 +29,18 @@ namespace NightmareToDream
         {
             if (instance == null) instance = new GameObject("Button Cue").AddComponent<ButtonCue>();
             instance.finger = f;
+            instance.button = null;
             instance.on[0] = left;
             instance.on[1] = right;
             instance.remaining = seconds;
+        }
+
+        /// <summary>Marks a button on the left and/or right controller (falls back to the finger that rests on it).</summary>
+        public static void Show(Button b, bool left, bool right, float seconds = 20f)
+        {
+            Show(b == Button.Trigger ? Finger.Index : b == Button.Grip ? Finger.Middle : Finger.Thumb, left, right, seconds);
+            instance.button = b == Button.Thumbstick ? "thumbstick" : b == Button.Trigger ? "trigger" : b == Button.Grip ? "grip"
+                : b == Button.Primary ? "primary" : "secondary";
         }
 
         public static void Hide() { if (instance != null) instance.remaining = 0f; }
@@ -68,7 +80,8 @@ namespace NightmareToDream
                 Vector3 p = default;
                 if (show)
                 {
-                    if (avatar == null || !avatar.FingerTip(i == 1, (int)finger, out p))
+                    bool onButton = avatar != null && button != null && avatar.ControllerButton(i == 1, button, out p);
+                    if (!onButton && (avatar == null || !avatar.FingerTip(i == 1, (int)finger, out p)))
                     {
                         // No virtual hand: mark the controller itself.
                         var hand = i == 1 ? rig.RightHand : rig.LeftHand;

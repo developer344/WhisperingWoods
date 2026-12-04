@@ -64,8 +64,8 @@ namespace NightmareToDream
         void Start()
         {
             Pacing.Scale = storyPace;
-            fire = Fx.Loop(gameObject, ProceduralAudio.Crackle, 0.18f);
-            wind = Fx.Loop(gameObject, ProceduralAudio.Wind, 0.07f);
+            fire = Fx.Loop(gameObject, ProceduralAudio.Crackle, 0.09f);
+            wind = Fx.Loop(gameObject, ProceduralAudio.Wind, 0.14f);
             if (Morning) fire.volume = 0f; // the fire died away in the night
             if (wand != null) wand.selectEntered.AddListener(OnWandTaken);
             RenderSettings.fog = false;
@@ -167,14 +167,14 @@ namespace NightmareToDream
         {
             var rig = PlayerRig.Instance;
             const int n = 7;
-            ButtonCue.Show(ButtonCue.Finger.Thumb, true, false);
+            ButtonCue.Show(ButtonCue.Button.Thumbstick, true, false);
             yield return Practice($"Controls 1 of {n}", "<b>Left stick</b>, under your left thumb: walk. Take a few steps.", null, null, 15f, () => rig != null && rig.MoveSpeed > 0.4f);
             float yaw0 = rig != null ? rig.Origin.eulerAngles.y : 0f;
-            ButtonCue.Show(ButtonCue.Finger.Thumb, false, true);
+            ButtonCue.Show(ButtonCue.Button.Thumbstick, false, true);
             yield return Practice($"Controls 2 of {n}", "<b>Right stick</b>, under your right thumb: flick it left or right to turn.", null, null, 12f, () => rig != null && Mathf.Abs(Mathf.DeltaAngle(yaw0, rig.Origin.eulerAngles.y)) > 15f);
             if (!wandTaken)
             {
-                ButtonCue.Show(ButtonCue.Finger.Middle, true, true);
+                ButtonCue.Show(ButtonCue.Button.Grip, true, true);
                 yield return Practice($"Controls 3 of {n}", "<b>Grip</b>, the button under your middle finger: hold it to grab. Take your wand from the nightstand.", null, null, 30f, () => wandTaken);
             }
             if (!wandTaken)
@@ -184,14 +184,14 @@ namespace NightmareToDream
                 wandTaken = true;
                 yield return Pacing.Wait(1f);
             }
-            ButtonCue.Show(ButtonCue.Finger.Index, false, true);
+            ButtonCue.Show(ButtonCue.Button.Trigger, false, true);
             yield return Practice($"Controls 4 of {n}", "<b>Trigger</b>, the button under your index finger: use things. Squeeze it once.", null, null, 12f, () => rig != null && rig.TriggerPressedThisFrame);
-            ButtonCue.Show(ButtonCue.Finger.Thumb, false, true);
+            ButtonCue.Show(ButtonCue.Button.Primary, false, true);
             yield return Practice($"Controls 5 of {n}", "<b>A</b>, under your right thumb: jump. Press it.", SpiritGuide.Gesture.Jump, "Press A", 12f, () => rig != null && rig.PrimaryPressedThisFrame);
             Vector3 o0 = rig != null ? rig.Origin.position : Vector3.zero;
             yield return Practice($"Controls 6 of {n}", "Hop! Push the <b>right stick</b> forward, aim the arc at the floor, then let go. <size=85%>(Only in a dream: nightmares are too heavy for hopping.)</size>", null, null, 18f,
                 () => rig != null && Vector3.Distance(rig.Origin.position, o0) > 0.8f && !rig.IsCrouching);
-            ButtonCue.Show(ButtonCue.Finger.Thumb, true, true);
+            ButtonCue.Show(ButtonCue.Button.Secondary, true, true);
             yield return Practice($"Controls 7 of {n}", "<b>B or Y</b>, the top buttons: ask me for a hint, any time you're stuck. Try it!", null, null, 12f, () => rig != null && rig.HintPressedThisFrame);
             ButtonCue.Hide();
         }
@@ -227,7 +227,7 @@ namespace NightmareToDream
             // 2. Shake.
             yield return Practice($"Spell practice 2 of {n}", "<b>Shake</b> your wand, quick, up and down.", SpiritGuide.Gesture.Shake, "Shake the wand", 20f,
                 () => rig != null && (rig.RightShaking || rig.LeftShaking),
-                () => { if (w != null) w.Flare(2.5f); Fx.Play2D(ProceduralAudio.Chime, 0.4f, 1.5f); });
+                () => { if (w != null) w.Flare(2.5f); { var c_p_Spell_Shake = ProceduralAudio.Slot("Spell_Shake", ProceduralAudio.Chime, 1.5f, out var p_Spell_Shake); Fx.Play2D(c_p_Spell_Shake, 0.4f, p_Spell_Shake); } });
 
             // 3. Point, then shake: lift. Forgiving: the book lights up while it's aimed at, and a shake
             // counts if it was aimed at a moment ago (shaking moves the wand off target).
@@ -268,7 +268,7 @@ namespace NightmareToDream
             foreach (var f in PickFlower.All) if (f != null && f.anyWorld) { potted = f; break; }
             if (potted != null)
             {
-                ButtonCue.Show(ButtonCue.Finger.Middle, true, true);
+                ButtonCue.Show(ButtonCue.Button.Grip, true, true);
                 yield return Practice($"Spell practice 5 of {n}",
                     "In dreams you can pick flowers. Pick the one on the windowsill: reach it with either hand and hold <b>grip</b>.",
                     null, null, 30f,
@@ -351,7 +351,7 @@ namespace NightmareToDream
             if (success)
             {
                 consequence?.Invoke();
-                Fx.Play2D(ProceduralAudio.Chirp, 0.5f, 1.4f);
+                { var c_p_Spell_Success = ProceduralAudio.Slot("Spell_Success", ProceduralAudio.Chirp, 1.4f, out var p_Spell_Success); Fx.Play2D(c_p_Spell_Success, 0.5f, p_Spell_Success); }
                 PlayerRig.Haptic(0, 0.25f, 0.08f);
                 yield return Pacing.Wait(1.4f);
             }
@@ -418,7 +418,7 @@ namespace NightmareToDream
             spot.position = rig.Head.position + fwd * 0.8f + Vector3.Cross(Vector3.up, fwd) * -0.3f + Vector3.down * 0.1f;
             pip.FlyTo(spot, 1.5f);
             yield return new WaitForSeconds(1.6f);
-            Fx.PlayAt(ProceduralAudio.Hoot, pip.transform.position, 0.6f, 1f, 1.2f);
+            { var c_p_Pip_Arrive = ProceduralAudio.Slot("Pip_Arrive", ProceduralAudio.Hoot, 1.2f, out var p_Pip_Arrive); Fx.PlayAt(c_p_Pip_Arrive, pip.transform.position, 0.8f, 1f, p_Pip_Arrive); }
             yield return new WaitForSeconds(2.5f);
             if (windowSill != null) pip.FlyTo(windowSill, 2f);
             Destroy(spot.gameObject, 3f);
@@ -517,7 +517,7 @@ namespace NightmareToDream
             practiceText = null;
             foreach (var o in practiceTemp) if (o != null) Destroy(o);
             practiceTemp.Clear();
-            if (fire != null) fire.volume = 0.18f;   // in case the "keep still" hush was under way
+            if (fire != null) fire.volume = 0.09f;   // in case the "keep still" hush was under way
             if (wind != null) wind.volume = 0.07f;
             if (Pip.Instance != null && windowSill != null) Pip.Instance.FlyTo(windowSill, 2f);
             // The wand goes into the right hand and stays there, even if a hand is grabbing it right now.
@@ -552,8 +552,8 @@ namespace NightmareToDream
                 float k = t / (fade + 0.3f);
                 if (stars != null) stars.SetVisible(1f - k);
                 heart.volume = Mathf.Lerp(0f, 0.5f, k);
-                fire.volume = Mathf.Lerp(0.18f, 0f, k);
-                wind.volume = Mathf.Lerp(0.07f, 0f, k);
+                fire.volume = Mathf.Lerp(0.09f, 0f, k);
+                wind.volume = Mathf.Lerp(0.14f, 0f, k);
                 yield return null;
             }
             SceneManager.LoadScene(woodsScene);

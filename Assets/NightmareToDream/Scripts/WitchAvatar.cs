@@ -111,9 +111,11 @@ namespace NightmareToDream
             rig = PlayerRig.Instance;
             if (rig == null) { enabled = false; return; }
 
+            leftGrip = MakeGrip(rig.LeftHand, "L");
+            rightGrip = MakeGrip(rig.RightHand, "R");
             SetUpControllers();
-            left = BuildHand(rig.LeftHand, -1f);
-            right = BuildHand(rig.RightHand, 1f);
+            left = BuildHand(leftGrip, -1f);
+            right = BuildHand(rightGrip, 1f);
             FitHands();
             BuildBody();
             AddSelfEffects(left);
@@ -136,6 +138,8 @@ namespace NightmareToDream
             }
             if (leftController != null) Destroy(leftController.gameObject);
             if (rightController != null) Destroy(rightController.gameObject);
+            if (leftGrip != null) Destroy(leftGrip.gameObject);
+            if (rightGrip != null) Destroy(rightGrip.gameObject);
             if (body != null) Destroy(body.gameObject);
             if (feet != null) Destroy(feet.gameObject);
             foreach (var a in new[] { leftArm, rightArm })
@@ -145,11 +149,10 @@ namespace NightmareToDream
         void LateUpdate()
         {
             UpdateControllerType();
-#if UNITY_EDITOR
-            // Tuning with Quest Link: Controller Offset / Tilt changed in the Inspector during Play apply at once.
-            ApplyControllerPose(leftController, -1f);
-            ApplyControllerPose(rightController, 1f);
-#endif
+            // Every frame: the tracked pose the rig follows can differ from the grip pose (see AlignToGrip).
+            // Controller Offset / Tilt changed in the Inspector during Play apply at once too.
+            AlignToGrip(leftGrip, leftController, rig != null ? rig.LeftHand : null, UnityEngine.InputSystem.XR.XRController.leftHand, -1f, ref leftAligned);
+            AlignToGrip(rightGrip, rightController, rig != null ? rig.RightHand : null, UnityEngine.InputSystem.XR.XRController.rightHand, 1f, ref rightAligned);
             foreach (var r in handRenderers) r.enabled = showHands;
             foreach (var r in bodyRenderers) r.enabled = showBody;
             PoseFingers(left);
@@ -221,8 +224,9 @@ namespace NightmareToDream
             if (rightController != null) Destroy(rightController.gameObject);
             var l = quest2 && quest2Left != null ? quest2Left : touchPlusLeft != null ? touchPlusLeft : quest2Left;
             var r = quest2 && quest2Right != null ? quest2Right : touchPlusRight != null ? touchPlusRight : quest2Right;
-            leftController = PlaceControllerModel(l, rig.LeftHand, -1f, out leftShape);
-            rightController = PlaceControllerModel(r, rig.RightHand, 1f, out rightShape);
+            leftAligned = rightAligned = false;
+            leftController = PlaceControllerModel(l, leftGrip != null ? leftGrip : rig.LeftHand, -1f, out leftShape);
+            rightController = PlaceControllerModel(r, rightGrip != null ? rightGrip : rig.RightHand, 1f, out rightShape);
             FitHands();
         }
 
@@ -232,6 +236,80 @@ namespace NightmareToDream
             holder.localPosition = Vector3.Scale(controllerOffset, new Vector3(s, 1, 1));
             holder.localRotation = Quaternion.Euler(controllerTilt.x, controllerTilt.y * s, controllerTilt.z * s);
         }
+
+        bool leftAligned, rightAligned;
+
+        // The real controller's grip pose, as a child of the transform the rig's hand follows. Both the
+        // controller model and the witch hand hang from it, so they always move together, whichever
+        // pose (aim or grip) the XR rig's hand transform tracks.
+        Transform leftGrip, rightGrip;
+
+        static Transform MakeGrip(Transform controller, string tag)
+        {
+            if (controller == null) return null;
+            var t = new GameObject("Grip Pose " + tag).transform;
+            t.SetParent(controller, false);
+            return t;
+        }
+
+        /// <summary>
+        /// Puts the controller model on the real controller. The models are made for Meta's legacy pose,
+        /// which Controller Offset / Tilt convert from the OpenXR grip pose. But the XR rig's hands don't
+        /// always follow the grip pose: the starter input actions bind the aim (pointer) pose first, which
+        /// sits tilted forward of the grip. So the model is placed from the grip pose read directly from
+        /// the controller, relative to whatever pose the hand transform follows: right either way.
+        /// </summary>
+        void AlignToGrip(Transform grip, Transform holder, Transform hand, UnityEngine.InputSystem.XR.XRController dev, float s, ref bool aligned)
+        {
+            if (grip == null && holder == null) return;
+            Vector3 legacyPos = Vector3.Scale(controllerOffset, new Vector3(s, 1, 1));
+            Quaternion legacyRot = Quaternion.Euler(controllerTilt.x, controllerTilt.y * s, controllerTilt.z * s);
+            Vector3 relPos = Vector3.zero;
+            Quaternion relRot = Quaternion.identity;
+            bool known = false;
+            var gp = dev?.TryGetChildControl<UnityEngine.InputSystem.Controls.Vector3Control>("devicePosition");
+            var gr = dev?.TryGetChildControl<UnityEngine.InputSystem.Controls.QuaternionControl>("deviceRotation");
+            var ap = dev?.TryGetChildControl<UnityEngine.InputSystem.Controls.Vector3Control>("pointerPosition");
+            var ar = dev?.TryGetChildControl<UnityEngine.InputSystem.Controls.QuaternionControl>("pointerRotation");
+            if (hand != null && gp != null && gr != null)
+            {
+                Vector3 gPos = gp.ReadValue();
+                Quaternion gRot = gr.ReadValue();
+                if (Valid(gRot))
+                {
+                    known = true;
+                    // Does the hand follow the aim pose rather than the grip? (Its local pose is the pose it follows.)
+                    if (ap != null && ar != null)
+                    {
+                        Vector3 aPos = ap.ReadValue();
+                        Quaternion aRot = ar.ReadValue();
+                        if (Valid(aRot) && Quaternion.Angle(aRot, gRot) > 1f
+                            && Quaternion.Angle(hand.localRotation, aRot) < Quaternion.Angle(hand.localRotation, gRot))
+                        {
+                            Quaternion inv = Quaternion.Inverse(aRot);
+                            relPos = inv * (gPos - aPos);
+                            relRot = inv * gRot;
+                        }
+                    }
+                }
+            }
+            if (grip != null)
+            {
+                // The grip pose carries the hand and the model together; the model keeps its legacy offset inside it.
+                grip.localPosition = relPos;
+                grip.localRotation = relRot;
+                if (holder != null) { holder.localPosition = legacyPos; holder.localRotation = legacyRot; }
+            }
+            else if (holder != null)
+            {
+                holder.localPosition = relPos + relRot * legacyPos;
+                holder.localRotation = relRot * legacyRot;
+            }
+            // The hands are fitted around the model once it first sits where it really is.
+            if (known && !aligned) { aligned = true; FitHands(); }
+        }
+
+        static bool Valid(Quaternion q) => q.x * q.x + q.y * q.y + q.z * q.z + q.w * q.w > 0.5f;
 
         Transform PlaceControllerModel(GameObject prefab, Transform controller, float s, out ControllerShape shape)
         {
@@ -295,6 +373,35 @@ namespace NightmareToDream
         /// Where a fingertip is (finger 0-3 index to pinky, 4 the thumb), so a lesson can point at the button
         /// under it: index = trigger, middle = grip, thumb = stick and face buttons.
         /// </summary>
+        /// <summary>
+        /// World position of a button on the Quest controller model in that hand ("thumbstick", "trigger",
+        /// "grip", "primary" = A/X, "secondary" = B/Y), from the model's own button nodes. False if the
+        /// model isn't shown or has no such node.
+        /// </summary>
+        public bool ControllerButton(bool rightHand, string button, out Vector3 pos)
+        {
+            pos = default;
+            var holder = rightHand ? rightController : leftController;
+            if (holder == null || !holder.gameObject.activeInHierarchy) return false;
+            string[] names;
+            switch (button)
+            {
+                case "thumbstick": names = new[] { "thumbstick" }; break;
+                case "trigger":    names = new[] { "trigger_front" }; break;
+                case "grip":       names = new[] { "trigger_grip" }; break;
+                case "primary":    names = rightHand ? new[] { "button_a" } : new[] { "button_x" }; break;
+                case "secondary":  names = rightHand ? new[] { "button_b" } : new[] { "button_y" }; break;
+                default: return false;
+            }
+            foreach (var t in holder.GetComponentsInChildren<Transform>(true))
+            {
+                string n = t.name.ToLowerInvariant();
+                foreach (var key in names)
+                    if (n.EndsWith(key)) { pos = t.position; return true; }
+            }
+            return false;
+        }
+
         public bool FingerTip(bool rightHand, int finger, out Vector3 tip)
         {
             tip = default;

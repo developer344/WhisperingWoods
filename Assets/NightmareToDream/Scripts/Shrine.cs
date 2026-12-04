@@ -84,7 +84,7 @@ namespace NightmareToDream
                 Mat.Tint(hollows[i], new Color(0.8f, 0.95f, 1f), new Color(0.6f, 0.85f, 1f) * (1.5f + i));
                 if (shrineLight != null) shrineLight.intensity = sleepingLight + 0.6f + i * 0.8f;
                 Fx.Burst(hollows[i].transform.position, new Color(0.7f, 0.9f, 1f), 30 + 20 * i, 1f + i * 0.5f, 0.04f);
-                Fx.PlayAt(ProceduralAudio.Chime, hollows[i].transform.position, 0.8f, 0.6f, 0.9f + i * 0.2f);
+                { var c_p_Rune_Place = ProceduralAudio.Slot("Rune_Place", ProceduralAudio.Chime, 0.9f + i * 0.2f, out var p_Rune_Place, keepPitch: true); if (ProceduralAudio.HasFile("Rune_Place")) p_Rune_Place = Mathf.Pow(2f, (i * 2f) / 12f);   /* file: rises a whole tone per rune */ Fx.PlayAt(c_p_Rune_Place, hollows[i].transform.position, 0.8f, 0.6f, p_Rune_Place); }
                 PlayerRig.Haptic(0, 0.2f + i * 0.2f, 0.1f);
                 if (WoodsFlow.Instance != null) WoodsFlow.Instance.OnRunePlaced(Placed);
                 yield return new WaitForSeconds(1.1f);

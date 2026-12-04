@@ -65,7 +65,12 @@ namespace NightmareToDream
 
         void Hoof(float volume)
         {
-            Fx.PlayAt(ProceduralAudio.Hoof, transform.position, volume, 1f, Random.Range(0.85f, 0.95f));
+            {
+                // As the shadow in the nightmare it walks with the heavy, dark hooves (Stalker_Hoof_1..); in the dream, its own soft ones.
+                if (WorldState.Current != World.Dream && ProceduralAudio.HasAny("Stalker_Hoof"))
+                { Fx.PlayAt(ProceduralAudio.Pick("Stalker_Hoof", ProceduralAudio.Hoof), transform.position, volume, 1f, Random.Range(0.95f, 1.05f)); return; }
+                var c_p_Unicorn_Hoof = ProceduralAudio.Slot("Unicorn_Hoof", ProceduralAudio.Hoof, Random.Range(0.85f, 0.95f), out var p_Unicorn_Hoof); Fx.PlayAt(c_p_Unicorn_Hoof, transform.position, volume, 1f, p_Unicorn_Hoof);
+            }
         }
 
         void Start()
@@ -129,12 +134,12 @@ namespace NightmareToDream
             // then the dark shape itself as it comes out of the fog.
             ShadowLook();
             Show(true);
-            Fx.PlayAt(ProceduralAudio.Snort, headPivot.position, 1f, 1f, 0.7f);
+            { var c_p_Unicorn_Shadow_Snort = ProceduralAudio.Slot("Unicorn_Shadow_Snort", ProceduralAudio.Snort, 0.7f, out var p_Unicorn_Shadow_Snort); Fx.PlayAt(c_p_Unicorn_Shadow_Snort, headPivot.position, 1f, 1f, p_Unicorn_Shadow_Snort); }
             yield return new WaitForSeconds(1.2f);
             yield return Walk(player + fwd * 8f, leaveSpeed * 1.4f);
             yield return Walk(stop, rushSpeed * 0.75f);
-            Fx.PlayAt(ProceduralAudio.Snort, headPivot.position, 0.9f, 1f, 0.75f);
-            Fx.PlayAt(ProceduralAudio.Breathing, headPivot.position, 0.8f, 1f, 0.6f);
+            { var c_p_Unicorn_Shadow_Snort2 = ProceduralAudio.Slot("Unicorn_Shadow_Snort2", ProceduralAudio.Snort, 0.75f, out var p_Unicorn_Shadow_Snort2); Fx.PlayAt(c_p_Unicorn_Shadow_Snort2, headPivot.position, 0.9f, 1f, p_Unicorn_Shadow_Snort2); }
+            { var c_p_Unicorn_Shadow_Breath = ProceduralAudio.Slot("Unicorn_Shadow_Breath", ProceduralAudio.Breathing, 0.6f, out var p_Unicorn_Shadow_Breath); Fx.PlayAt(c_p_Unicorn_Shadow_Breath, headPivot.position, 0.8f, 1f, p_Unicorn_Shadow_Breath); }
             yield return Bow(32f, 1.4f);
             yield return new WaitForSeconds(1.2f);
             yield return Bow(0f, 1f);
@@ -169,7 +174,7 @@ namespace NightmareToDream
             DreamLook();
             Show(true);
             // It starts far back among the trees, so its hoofbeats are heard before it steps out.
-            Fx.PlayAt(ProceduralAudio.Snort, headPivot.position, 0.7f, 1f, 1.1f);
+            { var c_p_Unicorn_Snort = ProceduralAudio.Slot("Unicorn_Snort", ProceduralAudio.Snort, 1.1f, out var p_Unicorn_Snort); Fx.PlayAt(c_p_Unicorn_Snort, headPivot.position, 0.7f, 1f, p_Unicorn_Snort); }
             yield return Walk(clearingSpot.position, clearingSpeed * 1.3f);
             busy = false;
         }
